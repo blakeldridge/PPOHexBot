@@ -10,6 +10,8 @@ from agents.DefaultAgents import NaiveAgent
 import Game
 import Player
 import Colour
+from src import Move
+import copy
 
 device = torch.device("cpu")
 
@@ -90,7 +92,7 @@ class BotTrainer:
         self.worker_games = [Game(
         player1=Player(
             name="player1",
-            agent=AgentBase(Colour.RED),
+            agent=AgentBase(Colour.RED), # I'm just making some base assumptions that we're always player 1 and they're player 2. It might screw things up when it comes to turn number with the game state.
         ),
         player2=Player(
             name="player2",
@@ -98,10 +100,34 @@ class BotTrainer:
         ),
         board_size=self.game_size,
         logDest="training.log",
-        verbose=True,
-    )
+        verbose=True)
                              for color in self.start_colors]
 
+        """This will perform the player's move, as well as the opponent's move as well, and return
+        """
+    def step(self, game : Game, player_move : Move):
+        if game.is_valid_move(player_move, game.turn, game.board):
+            game._make_move(player_move)
+        else:
+            raise ValueError("Player 1's move is not valid")
+        reward = 0
+        terminated = game.board.has_ended(Colour.RED)
+        
+        new_state = copy.deepcopy(game.board)
+        if terminated:
+            reward = 1
+        else:
+            opponentMove = game.player2.agent.make_move(game.turn, copy.deepcopy(game.board), opp_move= player_move)
+            if game.is_valid_move(opponentMove, game.turn, game.board):
+                game._make_move(opponentMove)
+            else:
+                raise ValueError("This move is not valid")
+            terminated = game.board.has_ended(Colour.BLUE)
+            if terminated:
+                reward = -1
+        return new_state, reward, terminated
+
+    
     def sample(self) -> Dict[str, np.ndarray]:
         """
         Let workers play the game with 'self.trainee' as policy.
@@ -155,7 +181,9 @@ class BotTrainer:
                         action).cpu().numpy()
 
                     # Apply action to game state
-                    _, reward, terminated = game.step(int(action))
+                    #TODO: Figure out how I'm going to get this to work for me. The game calls the agents normally.
+                    # I've made some thing that might work, but I'm not sure about the turn number stuff
+                    _, reward, terminated = self.step(int(action))
 
                     # Record termination and rewards
                     terminations[i, t] = terminated
