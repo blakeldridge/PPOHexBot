@@ -4,7 +4,6 @@ from src.Colour import Colour
 from src.AgentBase import AgentBase
 from src.Move import Move
 from src.Board import Board
-from src.Game import logger
 
 
 class MCTSAgent(AgentBase):
@@ -12,7 +11,7 @@ class MCTSAgent(AgentBase):
         super().__init__(colour)
 
         self.agent_process = subprocess.Popen(
-            ["./agents/MCTSAgent/mcts-hex"],
+            ["./src/agent/MCTSAgent/mcts-hex"],
             stdout=subprocess.PIPE,
             stdin=subprocess.PIPE,
             stderr=subprocess.PIPE,

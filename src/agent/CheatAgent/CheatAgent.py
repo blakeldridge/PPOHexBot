@@ -1,5 +1,5 @@
-from agents.TestAgents.CheatMove import CheatMove
-from agents.TestAgents.utils import make_valid_move
+from src.agent.utils.CheatMove import CheatMove
+from src.agent.utils.utils import make_valid_move
 from src.AgentBase import AgentBase
 from src.Board import Board
 from src.Colour import Colour
