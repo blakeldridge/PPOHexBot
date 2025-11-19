@@ -39,3 +39,31 @@ class OpponentGenerator:
     @classmethod
     def valid_agent(cls, colour: Colour) -> ValidAgent:
         return ValidAgent(colour=colour)
+
+    @classmethod
+    def alpha_beta_min_max_agent(cls, colour: Colour):
+        # TODO: To be updated
+        return None
+
+    @classmethod
+    def davies_n_agent(cls, colour: Colour, n: int):
+        """
+        :param: n: If you want to use davies 1, set n = 1
+        """
+        # TODO: To be updated
+        return None
+
+    @classmethod
+    def mlp_agent(cls, colour: Colour):
+        # TODO: To be updated
+        return None
+
+    @classmethod
+    def cnn_agent(cls, colour: Colour):
+        # TODO: To be updated
+        return None
+
+    @classmethod
+    def vision_transformer_agent(cls, colour: Colour):
+        # TODO: To be updated
+        return None
