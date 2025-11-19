@@ -92,16 +92,16 @@ class BotTrainer:
         self.worker_games = [Game(
         player1=Player(
             name="player1",
-            agent=AgentBase(Colour.RED), # I'm just making some base assumptions that we're always player 1 and they're player 2. It might screw things up when it comes to turn number with the game state.
+            agent=AgentBase(Colour.RED) if colour == Colour.RED else NaiveAgent(Colour.RED) # TODO: replace this with whatever our agent class actually is, or just the actual prediction function.
         ),
         player2=Player(
             name="player2",
-            agent=NaiveAgent(Colour.BLUE),
+            agent=AgentBase(Colour.BLUE) if colour == Colour.BLUE else NaiveAgent(Colour.BLUE)
         ),
         board_size=self.game_size,
-        logDest="training.log",
+        logDest=f"training{i}.log",
         verbose=True)
-                             for color in self.start_colors]
+                             for i, colour in enumerate(self.start_colors)]
 
         """This will perform the player's move, as well as the opponent's move as well, and return
         """
@@ -117,16 +117,18 @@ class BotTrainer:
         if terminated:
             reward = 1
         else:
-            opponentMove = game.player2.agent.make_move(game.turn, copy.deepcopy(game.board), opp_move= player_move)
+            opponentMove = game.player2.agent.make_move(game.turn, copy.deepcopy(game.board), opp_move= player_move) #TODO: change this when I figure out opponent pool stuff.
             if game.is_valid_move(opponentMove, game.turn, game.board):
                 game._make_move(opponentMove)
             else:
                 raise ValueError("This move is not valid")
             terminated = game.board.has_ended(Colour.BLUE)
             if terminated:
-                reward = -1
+                reward = -1  
+        
         return new_state, reward, terminated
 
+    
     
     def sample(self) -> Dict[str, np.ndarray]:
         """
@@ -188,6 +190,13 @@ class BotTrainer:
                     # Record termination and rewards
                     terminations[i, t] = terminated
                     rewards[i, t] = reward
+                    if terminated:# Reset in this case
+                        self.worker_games[i] = Game(
+                            player1=Player(name="player1",agent=AgentBase(Colour.RED) if self.start_colors[i] == Colour.RED else NaiveAgent(Colour.RED)),
+                            player2=Player(name="player2",agent=AgentBase(Colour.BLUE) if self.start_colors[i] == Colour.BLUE else NaiveAgent(Colour.BLUE)),
+                            board_size=self.game_size,
+                            logDest=f"training{i}.log",
+                            verbose=True)
 
         advantages = self.calc_advantages(terminations, values, rewards)
 
