@@ -6,7 +6,7 @@ from src.Move import Move
 class Utilities:
 
     @classmethod
-    def normalise_game_state(cls, opMove: Move | None, colour: Colour, normalisedBoard: list[list[int]], ourLastMove: Move.Move) -> list[list[int]]:
+    def normalise_game_state(cls, opMove: Move | None, colour: Colour, normalisedBoard: list[list[int]], ourLastMove: Move) -> list[list[int]]:
         """
         This method will update our state with the latest opponent move to pass into the CNN.
         """
