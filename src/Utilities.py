@@ -1,13 +1,15 @@
 from src.Board import Board
-import src.Colour as Colour
+from src.Colour import Colour
 from src.Move import Move
-import src.Tile as Tile
+
 
 class Utilities:
 
-    # This method will update our state with the latest opponent move to pass into the CNN.
     @classmethod
-    def normalise_game_state(cls, opMove: Move.Move | None, colour: Colour.Colour, normalisedBoard: list[list[int]], ourLastMove: Move.Move) -> list[list[int]]:
+    def normalise_game_state(cls, opMove: Move | None, colour: Colour, normalisedBoard: list[list[int]], ourLastMove: Move.Move) -> list[list[int]]:
+        """
+        This method will update our state with the latest opponent move to pass into the CNN.
+        """
         # If we are red, don't rotate. If we are blue, rotate.
         if colour == 0:
             if opMove != None:
@@ -17,7 +19,7 @@ class Utilities:
                 else:
                     normalisedBoard[opMove._x][opMove._y] = -1
         else:
-            normalisedBoard[opMove._y][opMove._x] = -1
+            normalisedBoard[opMove._y][10 - opMove._x] = -1
             pass
         return normalisedBoard
 
@@ -42,11 +44,12 @@ class Utilities:
             if move_probability <= max_probability:
                 # Not the best move
                 continue
-            
+
             # In the form of [column_index_from_left, row_index_from_top]
             # Assumed we are red
             x, y = move_probability_index % column_num, move_probability_index // row_num
-            x, y = Utilities.rotate_cell_coordinates(x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
+            x, y = Utilities.rotate_cell_coordinates(
+                x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
 
             move = Move(x, y)
 
@@ -57,10 +60,9 @@ class Utilities:
             # Found a better valid move
             max_probability = move_probability
             max_probability_index = move_probability_index
-        
+
         move_x, move_y = max_probability_index % column_num, max_probability_index // row_num
         return Move(move_x, move_y)
-
 
     @classmethod
     def rotate_cell_coordinates(cls, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
@@ -72,7 +74,6 @@ class Utilities:
         else:
             # Rotate anti-clockwise by 90 degree
             return (y, column_num - x - 1)
-
 
     @classmethod
     def is_valid_move(cls, move: Move, turn: int, board: Board) -> bool:
