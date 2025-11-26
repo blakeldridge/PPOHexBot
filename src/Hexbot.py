@@ -4,45 +4,57 @@ import torch.nn.functional as F
 
 import time
 
+class ResidualBlock(nn.Module):
+    def __init__(self, channels):
+        super(ResidualBlock, self).__init__()
+        self.conv1 = nn.Conv2d(channels, channels, 3, padding=1)
+        self.conv2 = nn.Conv2d(channels, channels, 3, padding=1)
+        self.relu = nn.ReLU()
+    
+    def forward(self, x):
+        out = self.relu(self.conv1(x))
+        out = self.conv2(out)
+        out = self.relu(out + x)
+        return out
+
 class CNNBot(nn.Module):
-    def __init__(self):
+    def __init__(self, layers):
         super(CNNBot, self).__init__()
 
-        # convulational layer
-        self.conv1 = nn.Conv2d(1, 32, 5, padding=2)
-        self.pool = nn.MaxPool2d(2, 2)
-        self.conv2 = nn.Conv2d(32, 64, 5, padding=2)
+        self.stem = nn.Sequential(
+            nn.Conv2d(1, 64, 3, padding=1),
+            nn.ReLU()
+        )
+
+        # residual layer
+        self.res_blocks = nn.Sequential(
+            *[ResidualBlock(64) for _ in range(layers)]
+        )
 
         # fully connected layer
         self.fc = nn.Sequential(
-            nn.Linear(64 * 2 * 2, 128),
-            nn.ReLU(),
-            nn.Linear(128, 256),
-            nn.ReLU(),
-            nn.Linear(256, 256),
+            nn.Linear(64 * 11 * 11, 256),
             nn.ReLU(),
             nn.Linear(256, 128),
             nn.ReLU(),
         )
         
         # output layer
-        self.move_predict = nn.Linear(128, 121)
-        self.eval_predict = nn.Linear(128, 1)
+        self.policy = nn.Linear(128, 121)
+        self.value = nn.Linear(128, 1)
 
     def forward(self, x):
-        x = self.pool(F.relu(self.conv1(x)))
-        x = self.pool(F.relu(self.conv2(x)))
-        x = torch.flatten(x)
+        x = self.stem(x)
+        x = self.res_blocks(x)
+        x = torch.flatten(x, start_dim=1)
         x = self.fc(x)
-        move = self.move_predict(x)
-        eval = self.eval_predict(x)
-        return (move, eval)
+        return self.policy(x), self.value(x)
     
 
 if __name__ == "__main__":
 
     # test cnn bot runs correctly
-    b = CNNBot()
+    b = CNNBot(4)
 
     tensor_11x11 = torch.tensor([
         [0.384, 0.912, 0.157, 0.623, 0.471, 0.802, 0.295, 0.118, 0.640, 0.529, 0.777],
