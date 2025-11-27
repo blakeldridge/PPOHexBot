@@ -9,7 +9,9 @@ import torch
 
 class BotTrainer:
     def __init__(self, parallel_games):
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.bot_brain = CNNBot(4)
+        self.bot_brain.to(self.device)
         self.player1 = CNNAgent("red", self.bot_brain)
         self.player2 = CNNAgent("blue", self.bot_brain)
         self.parallel_games = parallel_games
@@ -20,17 +22,18 @@ class BotTrainer:
         self.eps = 0.15
         self.c1 = 0.5
         self.c2 = 0.01
+        self.max_norm = 0.5
 
-        self.optimizer = torch.optim.Adam()
+        self.optimizer = torch.optim.Adam(self.bot_brain.parameters(), lr=3e-4)
 
     def play_games(self):
-        games = [Game(self.player1, self.player2) for _ in self.parallel_games]
+        games = [Game(self.player1, self.player2) for _ in range(self.parallel_games)]
 
         # form : (state, action, log_prob, value, reward, )
         experiences = [{"boards":[], "actions":[], "log_probs":[], "values":[], "rewards":[], "done":[], "entropy":[]} for _ in range(self.parallel_games)]
         keys = experiences[0].keys()
 
-        self.bot_brain.train()
+        self.bot_brain.eval()
         for i in range(self.batch_size):
             for index, game in enumerate(games):
                 # get board state
@@ -50,83 +53,102 @@ class BotTrainer:
 
                 # encode board
                 # TODO implement this function
-                board_tensor = Utilities.encode(board)
+                board_tensor = Utilities.encode(board.to(self.device).float().unsqueeze(), colour)
                 pred, val = self.bot_brain(board_tensor)
                 
-                # TODO add softmax function
+                # TODO probably good to mask illegal moves here
+                pred = Utilities.mask_illegal(pred)
+
                 # calculate entropy at each board state for loss
-                probs = softmax(pred)
-                entropy = -np.sum(probs * np.log(probs + 1e-8))
+                probs = torch.softmax(pred, dim=-1)
+                dist = torch.distributions.Categorical(probs)
+
+                action = dist.sample()
+                log_prob = dist.log_prob(action)
 
                 # TODO implement this function
-                action_index = Utilities.get_best_valid_move_index(pred)
-                log_prob = np.log(pred[action_index])
-
-                move = Utilities.get_best_valid_move(pred)
+                move = Utilities.index_to_move(action.item())
 
                 # make move
                 game._make_move(move)
 
                 new_board = game.board()
 
-                done = False
                 reward = 0
-
-                if new_board.has_ended():
-                    done = True
-                    if board.get_winner() == colour:
-                        reward = 1
-                    else:
-                        reward = -1
+                done = new_board.has_ended()
+                if done:
+                    # TODO check if this is how it works (by colour)
+                    reward = 1 if new_board.winner() == colour else -1
 
                 # records experience
-                step_exp = (board, action_index, log_prob, val.item(), reward, done, entropy) 
-                for i in range(len(step_exp)):
-                    key = keys[i]
-                    val = step_exp[i]
-                    experiences[index][key].append(val)
-
-                experiences[index].append(step_exp)
+                experiences[index]["boards"].append(board_tensor.squeeze(0))
+                experiences[index]["actions"].append(action.item())
+                experiences[index]["log_probs"].append(torch.stack(log_prob).squeeze(-1).to(self.device))
+                experiences[index]["values"].append(val.detach().squeeze())
+                experiences[index]["rewards"].append(reward)
+                experiences[index]["dones"].append(done)
 
         return experiences
     
+    def compute_gae(self, rewards, values, dones):
+        T = len(rewards)
+
+        # Append a bootstrap value
+        values = values + [0.0]
+
+        # deltas
+        deltas = [0] * T
+        for t in range(T):
+            next_nonterminal = 1 - dones[t]
+            deltas[t] = rewards[t] + self.discount_factor * values[t+1] * next_nonterminal - values[t]
+
+        # advantages
+        advantages = [0] * T
+        gae = 0
+        for t in reversed(range(T)):
+            next_nonterminal = 1 - dones[t]
+            gae = deltas[t] + self.discount_factor * self.smoothing_factor * next_nonterminal * gae
+            advantages[t] = gae
+
+        returns = [advantages[t] + values[t] for t in range(T)]
+
+        return returns, advantages
+
     def train(self):
-        self.bot_brain.train()
         # run for just one batch (testing purposes)
         experiences = self.play_games()
-        rtgs = []
-        advs = []
-        for game in experiences:
-            # calculate GAE backward from final state
-            # store GAE for each experience
-            return_to_go = 0
-            gae = 0
-            game_length = len(game["boards"])
-            for i in range(game_length):
-                step = game_length - (i + 1)
-                return_to_go += self.discount_factor**step * game["rewards"][step]
-                delta = return_to_go + self.discount_factor * game["rewards"][step + 1] - game["rewards"][step]
 
-                gae += self.discount_factor**step * self.smoothing_factor**step * delta
-                
-                rtgs.append(return_to_go)
-                advs.append(gae)
+        self.bot_brain.train()
+
+        boards = torch.stack([b for g in experiences for b in g["boards"]]).to(self.device)
+        actions = torch.tensor([a for g in experiences for a in g["actions"]], device=self.device)
+        old_log_probs = torch.stack([lp for g in experiences for lp in g["log_probs"]]).to(self.device)
+        rewards = [g["rewards"] for g in experiences]
+        dones = [g["dones"] for g in experiences]
+        values = [g["values"] for g in experiences]
+
+        # Compute GAE
+        returns, advantages = self.compute_gae(values, rewards, dones)
+
+        # run network on same boards
+        preds, new_values = self.bot_brain(boards)
+        probs = torch.softmax(preds, dim=-1)
+        dist = torch.distributions.Categorical(probs)
+        new_log_probs = dist.log_prob(actions)
+
+        # compute ratio
+        ratio = torch.exp(new_log_probs - old_log_probs)
+
+        # compute PPO loss parts
+        policy_loss = -torch.mean(torch.min(ratio * advantages, torch.clamp(ratio, 1 - self.eps, 1 + self.eps) * advantages))
+        value_loss = torch.mean((returns - new_values.squeeze()) ** 2)
+        entropy_bonus = torch.mean(dist.entropy())
 
         # compute PPO loss
-        rtgs = np.array(rtgs)
-        advs = np.array(advs)
-        values = np.array([v for game in experiences for v in game["values"]])
-        rewards = np.array([r for game in experiences for r in game["rewards"]])
-        entropy = np.array([e for game in experiences for e in game["entropy"]])
-
-        policy_loss = np.min(rtgs * advs, np.clip(rtgs, 1 - self.eps, 1 + self.eps) * advs)
-        value_loss = np.mean((values - rewards) ** 2)
-        entropy_bonus = np.mean(entropy)
-
-        # TODO ensure this is a bot brain tensor to backward propagate
-        ppo_loss = np.mean(policy_loss + self.c1 * value_loss - self.c2 * entropy_bonus)
+        ppo_loss = policy_loss + self.c1 * value_loss - self.c2 * entropy_bonus
 
         # Backprop
         self.optimizer.zero_grad()
         ppo_loss.backward()
+        torch.nn.utils.clip_grad_norm_(self.bot_brain.parameters(), self.max_norm)
         self.optimizer.step()
