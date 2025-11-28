@@ -13,7 +13,7 @@ class NormalisedBoard:
 
     def __init__(self):
         # NOTE: To access (x, y), do self.__board[y][x]
-        self.__board = [[1 for j in range(11)] for i in range(11)]
+        self.__board = [[0 for j in range(11)] for i in range(11)]
         self.__last_move = None
         self.__turn = 0
 
@@ -176,3 +176,14 @@ class NormalisedBoard:
         self.__board[normalised_y][normalised_x] = value
 
         return copy.deepcopy(self)
+
+    def __str__(self) -> str:
+        board_string = ""
+        
+        for row in self.__board:
+            for cell in row:
+                board_string += f"{cell}"
+
+            board_string += f"\n"
+        
+        return board_string

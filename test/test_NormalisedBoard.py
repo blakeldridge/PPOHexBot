@@ -1,13 +1,15 @@
 import pytest
 from src.Colour import Colour
+from src.Move import Move
 from src.NormalisedBoard import NormalisedBoard
 
 """
 Run command: python -m test.test_NormalisedBoard
 """
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def normalised_board():
+    # NOTE: The same NormalisedBoard instance will be used for all tests in this file
     return NormalisedBoard()
 
 # ==========================================
@@ -63,12 +65,12 @@ expected_board_states.append(current_normalised_board)
 
 
 test_update_board_state_results = [
-    # In the form of ((move_x, move_y), colour, new_turn_num, new_board_state)
-    ((0, 0), Colour.RED, 1, expected_board_states[0]), 
-    ((-1, -1), Colour.BLUE, 2, expected_board_states[1]), 
-    ((5, 7), Colour.RED, 3, expected_board_states[2]), 
-    ((6, 6), Colour.BLUE, 4, expected_board_states[3]), 
-    ((8, 2), Colour.RED, 5, expected_board_states[4])
+    # In the form of (move_x, move_y, colour, new_turn_num, new_board_state)
+    (0, 0, Colour.RED, 1, expected_board_states[0]), 
+    (-1, -1, Colour.BLUE, 2, expected_board_states[1]), 
+    (5, 7, Colour.RED, 3, expected_board_states[2]), 
+    (6, 6, Colour.BLUE, 4, expected_board_states[3]), 
+    (8, 2, Colour.RED, 5, expected_board_states[4])
 ]
 
 # ==========================================
@@ -87,10 +89,15 @@ def test_rotate_cell_coordinates_clockwise_90(normalised_board, x: int, y: int, 
 
     assert actual_final_coordinates == expected_final_coordinates, f"Expect {expected_final_coordinates} but received: {actual_final_coordinates}"
 
-# @pytest.mark.parametrize("x, y, colour, row_num, column_num, expected_final_coordinates", test_rotate_cell_coordinates_results)
-# def test_update_board_state(normalised_board):
-#     # TOOD: Update
-#     pass
+@pytest.mark.parametrize("x, y, colour, expected_new_turn_num, expected_new_board_state", test_update_board_state_results)
+def test_update_board_state(normalised_board: NormalisedBoard, x: int, y: int, colour: Colour, expected_new_turn_num: int, expected_new_board_state: NormalisedBoard):
+    normalised_board.update_board_state(Move(x, y), colour=colour)
+
+    actual_new_turn_num = normalised_board.turn
+
+    # assert normalised_board == expected_new_board_state, f"Expect {expected_new_board_state} but received: {normalised_board}"
+    assert actual_new_turn_num == expected_new_turn_num, f"Expect {expected_new_turn_num} but received: {actual_new_turn_num}"
+
 
 
 if __name__ == "__main__":
