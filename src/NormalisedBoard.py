@@ -2,55 +2,72 @@ from src.Move import Move
 from src.Colour import Colour
 
 
+"""
+1 - RED
+0 - Nothing
+-1 - BLUE
+"""
+
 class NormalisedBoard:
 
-    def __init__(self, playerColour: Colour, opponentColour: Colour):
-        self.board = [[1 for j in range(11)] for i in range(11)]
-        self.lastMove = None
-        self.playerColour = playerColour
-        self.opponentColour = opponentColour
+    def __init__(self):
+        # NOTE: To access (x, y), do self.__board[y][x]
+        self.__board = [[1 for j in range(11)] for i in range(11)]
+        self.__last_move = None
+        self.__turn = 0
 
     def update_board_state(self, move: Move, colour: Colour) -> None:
         """
+        Update the board state by playing the given move
         Docstring for update_board_state
 
-        :param move: Description
+        :param move: The Move instance (x, y) coordinates might be transformed automatically based on the colour
         :type move: Move
         """
         # Top to bottom is red here - also red goes first. We need to know the current colour and who's move it is.
         # Someone should probably check this again? Also maybe more validation?
-        if move._x == -1 and move._y == -1:
-            if colour == self.playerColour:
-                self.board[self.lastMove._y][10 - self.lastMove._x] = 0
-                self.board[self.lastMove._x][self.lastMove._y] = 1
-            else:
-                self.board[self.lastMove._x][self.lastMove._y] = 0
-                self.board[self.lastMove._y][10 - self.lastMove._x] = -1
-            temp = self.playerColour
-            self.playerColour = self.opponentColour
-            self.opponentColour = temp
+        # UPDATE: Red always goes first
 
-        if colour == Colour.RED:
-            if self.playerColour == Colour.RED:
-                self.board[move._x][move.y] = 1
-            else:
-                self.board[move._y][10 - move._x] = -1
+        if move.x == -1 and move.y == -1:
+            # Swap move
+            # NOTE: We do not check whether the colour of this move matches the colour of the second player -> we only check the turn number
+            # We set 1 here because we only increment self.__turn after we expect to have 1 piece only
+            assert self.__turn == 1, f"Invalid turn number to do swap move (expect 1): {self.__turn}"
+
+            last_move_x = self.__last_move.x
+            last_move_y = self.__last_move.y
+
+            self.__board[last_move_y][last_move_x] = 0  # Remove the old RED piece
+            self.__board[last_move_x][last_move_y] = -1  # BLUE piece
         else:
-            if self.playerColour == Colour.BLUE:
-                self.board[move._y][10 - move._x] = 1
-            else:
-                self.board[move._x][move._y] = -1
-        self.lastMove = move
+            # Normal move
+            assert self.is_valid_move(move=move, colour=colour), f"Not a valid move: ({move.x}, {move.y})"
 
-    def get_best_valid_move(self, move_probabilities, board: list[list[int]], turn: int, colour: Colour, row_num=11, column_num=11):
+            normalised_move_x, normalised_move_y = self.rotate_cell_coordinates_clockwise_90(
+                x=move.x, 
+                y=move.y, 
+                colour=colour, 
+            )
+
+            if colour == Colour.RED:
+                self.__board[normalised_move_y][normalised_move_x] = 1
+            elif colour == Colour.BLUE:
+                self.__board[normalised_move_y][normalised_move_x] = -1
+            else:
+                raise Exception(f"Invalid colour: {colour}")
+        
+        self.__last_move = move
+        self.__turn += 1
+
+    def get_best_valid_move(self, move_probabilities, turn: int, colour: Colour, row_num=11, column_num=11):
         """
         If we are red, don't rotate. If we are blue, rotate. 
 
-        :param: move_probabilities: A list of softmax probabilities of the moves (including invalid moves)
+        :param move_probabilities: A list of softmax probabilities of the moves (including invalid moves)
             - Go in the order [0, 0], [0, 1], [0, 2], ..., [0, 10], [1, 0], [1, 1], ...
             - Note that this is from the perspective of AI
-        :param: row_num: Number of rows of the board
-        :param: column_num: Number of columns of the board
+        :param row_num: Number of rows of the board
+        :param column_num: Number of columns of the board
         """
         # Don't think sorting is an optimisation here
         max_probability = float("-inf")
@@ -106,7 +123,7 @@ class NormalisedBoard:
             # Rotate clockwise by 90 degree
             return (row_num - y - 1, x)
 
-    def is_valid_move(self, move: Move, turn: int, colour: Colour, row_num=11, column_num=11) -> bool:
+    def is_valid_move(self, move: Move, colour: Colour, row_num=11, column_num=11) -> bool:
         """
         Checks if the move can be made by the given player at the given
         position.
@@ -122,14 +139,23 @@ class NormalisedBoard:
             normalised_x, normalised_y = self.rotate_cell_coordinates_clockwise_90(move.x, move.y, colour=colour, row_num=row_num, column_num=column_num)
 
             # Is the cell occupied already? 
-            cell = self.board[normalised_x][normalised_y]
+            cell = self.__board[normalised_y][normalised_x]
 
             return cell == 0
-        elif move.x == -1 and move.y == -1 and turn == 2:
+        elif move.x == -1 and move.y == -1 and self.__turn == 2:
             # is a swap move?
             return True
         else:
             return False
 
-    def get_board(self):
-        return self.board
+    @property
+    def board(self):
+        return self.__board
+
+    @property
+    def last_move(self) -> Move:
+        return self.__last_move
+    
+    @property
+    def turn(self) -> int:
+        return self.__turn
