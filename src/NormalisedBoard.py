@@ -10,7 +10,7 @@ class NormalisedBoard:
         self.playerColour = playerColour
         self.opponentColour = opponentColour
 
-    def update_board_state(self, move: Move, colour: Colour):
+    def update_board_state(self, move: Move, colour: Colour) -> None:
         """
         Docstring for update_board_state
 
@@ -66,7 +66,7 @@ class NormalisedBoard:
             # In the form of [column_index_from_left, row_index_from_top]
             # Assumed we are red
             x, y = move_probability_index % column_num, move_probability_index // row_num
-            x, y = self.rotate_cell_coordinates(
+            x, y = self.rotate_cell_coordinates_anticlockwise_90(
                 x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
 
             move = Move(x, y)
@@ -82,15 +82,29 @@ class NormalisedBoard:
         move_x, move_y = max_probability_index % column_num, max_probability_index // row_num
         return Move(move_x, move_y)
 
-    def rotate_cell_coordinates(cls, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
+    def rotate_cell_coordinates_anticlockwise_90(cls, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
         """
-        If it is red, don't rotate. If it is blue, rotate. 
+        For converting normalised board coordinates to coordinates in the real world. 
+        If it is blue, we rotate it anticlockwise 90. 
+        If it is red, don't rotate. 
         """
         if colour == Colour.RED:
             return (x, y)
         else:
             # Rotate anti-clockwise by 90 degree
             return (y, column_num - x - 1)
+        
+    def rotate_cell_coordinates_clockwise_90(cls, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
+        """
+        For converting coordinates in the real world to normalised board coordinates
+        If it is blue, we rotate it clockwise 90. 
+        If it is red, don't rotate. 
+        """
+        if colour == Colour.RED:
+            return (x, y)
+        else:
+            # Rotate clockwise by 90 degree
+            return (row_num - y - 1, x)
 
     def is_valid_move(cls, move: Move, turn: int, board: list[list[int]], row_num=11, column_num=11) -> bool:
         """
