@@ -10,6 +10,7 @@ Run command: python -m test.test_NormalisedBoard
 @pytest.fixture(scope="module")
 def normalised_board():
     # NOTE: The same NormalisedBoard instance will be used for all tests in this file
+    # From RED's perspective
     return NormalisedBoard()
 
 # ==========================================
@@ -40,28 +41,29 @@ test_rotate_cell_coordinates_clockwise_90_results = [
 # NOTE: Order matters here because we will be using the same instance of NormalisedBoard
 expected_board_states = []
 # set_board_state() returns a deep copy
-current_normalised_board = NormalisedBoard()
+# From RED's perspective
+current_normalised_board_red = NormalisedBoard()
 
 # Make a move
-current_normalised_board = current_normalised_board.set_board_state(0, 0, 1)
-expected_board_states.append(current_normalised_board)
+current_normalised_board_red = current_normalised_board_red.set_board_state(0, 0, 1)
+expected_board_states.append(current_normalised_board_red)
 
-# Make a move
+# # Make a move
 # Swap move
-current_normalised_board = current_normalised_board.set_board_state(0, 0, -1)
-expected_board_states.append(current_normalised_board)
+current_normalised_board_red = current_normalised_board_red.set_board_state(0, 0, -1)
+expected_board_states.append(current_normalised_board_red)
 
 # Make a move
-current_normalised_board = current_normalised_board.set_board_state(5, 7, 1)
-expected_board_states.append(current_normalised_board)
+current_normalised_board_red = current_normalised_board_red.set_board_state(5, 7, 1)
+expected_board_states.append(current_normalised_board_red)
 
 # Make a move
-current_normalised_board = current_normalised_board.set_board_state(4, 6, -1)
-expected_board_states.append(current_normalised_board)
+current_normalised_board_red = current_normalised_board_red.set_board_state(4, 6, -1)
+expected_board_states.append(current_normalised_board_red)
 
 # Make a move
-current_normalised_board = current_normalised_board.set_board_state(8, 2, 1)
-expected_board_states.append(current_normalised_board)
+current_normalised_board_red = current_normalised_board_red.set_board_state(8, 2, 1)
+expected_board_states.append(current_normalised_board_red)
 
 
 test_update_board_state_results = [
@@ -95,7 +97,7 @@ def test_update_board_state(normalised_board: NormalisedBoard, x: int, y: int, c
 
     actual_new_turn_num = normalised_board.turn
 
-    # assert normalised_board == expected_new_board_state, f"Expect {expected_new_board_state} but received: {normalised_board}"
+    assert normalised_board == expected_new_board_state, f"Expect {expected_new_board_state} but received: {normalised_board}"
     assert actual_new_turn_num == expected_new_turn_num, f"Expect {expected_new_turn_num} but received: {actual_new_turn_num}"
 
 

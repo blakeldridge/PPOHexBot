@@ -173,16 +173,19 @@ class NormalisedBoard:
         """
         assert value == -1 or value == 0 or value == 1, f"Invalid cell value (expect -1, 0, -1): {value}"
 
-        self.__board[normalised_y][normalised_x] = value
+        # TODO: Maybe some days later, I will have the time to understand this work but not return copy.deepcopy(self) after modifying self.__board
+        new_board = copy.deepcopy(self)
 
-        return copy.deepcopy(self)
+        new_board.board[normalised_y][normalised_x] = value
+
+        return new_board
 
     def __str__(self) -> str:
         board_string = ""
         
         for row in self.__board:
             for cell in row:
-                board_string += f"{cell}"
+                board_string += f"[{cell}]"
 
             board_string += f"\n"
         
