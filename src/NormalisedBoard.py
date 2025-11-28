@@ -71,7 +71,7 @@ class NormalisedBoard:
 
             move = Move(x, y)
 
-            if not self.is_valid_move(move=move, turn=turn, board=board):
+            if not self.is_valid_move(move=move, turn=turn, colour=colour):
                 # Not a valid move
                 continue
 
@@ -82,7 +82,7 @@ class NormalisedBoard:
         move_x, move_y = max_probability_index % column_num, max_probability_index // row_num
         return Move(move_x, move_y)
 
-    def rotate_cell_coordinates_anticlockwise_90(cls, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
+    def rotate_cell_coordinates_anticlockwise_90(self, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
         """
         For converting normalised board coordinates to coordinates in the real world. 
         If it is blue, we rotate it anticlockwise 90. 
@@ -94,7 +94,7 @@ class NormalisedBoard:
             # Rotate anti-clockwise by 90 degree
             return (y, column_num - x - 1)
         
-    def rotate_cell_coordinates_clockwise_90(cls, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
+    def rotate_cell_coordinates_clockwise_90(self, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
         """
         For converting coordinates in the real world to normalised board coordinates
         If it is blue, we rotate it clockwise 90. 
@@ -106,10 +106,11 @@ class NormalisedBoard:
             # Rotate clockwise by 90 degree
             return (row_num - y - 1, x)
 
-    def is_valid_move(cls, move: Move, turn: int, board: list[list[int]], row_num=11, column_num=11) -> bool:
+    def is_valid_move(self, move: Move, turn: int, colour: Colour, row_num=11, column_num=11) -> bool:
         """
         Checks if the move can be made by the given player at the given
         position.
+        NOTE: We will do the rotation if the player is blue
         """
         if not isinstance(move, Move):
             return False
@@ -118,9 +119,12 @@ class NormalisedBoard:
             return False
 
         if (0 <= move.x < column_num) and (0 <= move.y < row_num):
-            # is in bound?
-            val = board[move.x][move.y]
-            return val == 0
+            normalised_x, normalised_y = self.rotate_cell_coordinates_clockwise_90(move.x, move.y, colour=colour, row_num=row_num, column_num=column_num)
+
+            # Is the cell occupied already? 
+            cell = self.board[normalised_x][normalised_y]
+
+            return cell == 0
         elif move.x == -1 and move.y == -1 and turn == 2:
             # is a swap move?
             return True

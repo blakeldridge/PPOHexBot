@@ -32,6 +32,8 @@ test_update_board_state_results = [
     ...
 ]
 
+test_is_valid_move_results = []
+
 @pytest.mark.parametrize("x, y, colour, row_num, column_num, expected_final_coordinates", test_rotate_cell_coordinates_anticlockwise_90_results)
 def test_rotate_cell_coordinates_anticlockwise_90(normalised_board, x: int, y: int, colour: Colour, row_num: int, column_num: int, expected_final_coordinates: tuple):
     actual_final_coordinates = normalised_board.rotate_cell_coordinates_anticlockwise_90(x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
