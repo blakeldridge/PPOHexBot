@@ -1,5 +1,6 @@
 from src.Move import Move
 from src.Colour import Colour
+import torch
 
 
 class NormalisedBoard:
@@ -9,6 +10,9 @@ class NormalisedBoard:
         self.lastMove = None
         self.playerColour = playerColour
         self.opponentColour = opponentColour
+
+    def get_board(self):
+        return torch.tensor(self.board)
 
     def update_board_state(self, move: Move, colour: Colour):
         """

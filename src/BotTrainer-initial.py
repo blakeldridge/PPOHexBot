@@ -1,10 +1,10 @@
 from Hexbot import CNNBot
 import multiprocessing
-from Utilities import Utilities
 from Game import Game
 from CNNAgent import CNNAgent
 import numpy as np
 from Colour import Colour
+from NormalisedBoard import NormalisedBoard
 import torch
 
 class BotTrainer:
@@ -27,7 +27,7 @@ class BotTrainer:
         self.optimizer = torch.optim.Adam(self.bot_brain.parameters(), lr=3e-4)
 
     def play_games(self):
-        games = [Game(self.player1, self.player2) for _ in range(self.parallel_games)]
+        games = [Game(CNNAgent("red", self.bot_brain), CNNAgent("blue", self.bot_brain)) for _ in range(self.parallel_games)]
 
         # form : (state, action, log_prob, value, reward, )
         experiences = [{"boards":[], "actions":[], "log_probs":[], "values":[], "rewards":[], "done":[], "entropy":[]} for _ in range(self.parallel_games)]
@@ -44,30 +44,31 @@ class BotTrainer:
                 if board.has_ended():
                     continue
 
-                # convert turn to colour
-                # TODO CHECK IF THIS IS CORRECT
-                if turn % 2 == 0:
-                    colour = Colour.RED
-                else:
-                    colour = Colour.BLUE
+                # get current player
+                current_player = game.current_player
+
+                m = game.player1.make_move()
 
                 # encode board
                 # TODO implement this function
-                board_tensor = Utilities.encode(board.to(self.device).float().unsqueeze(), colour)
-                pred, val = self.bot_brain(board_tensor)
+
+                # moved into the cnnagent
+                # board_tensor = normalised_boards[index].get_board()
+
+                # pred, val = self.bot_brain(board_tensor)
                 
-                # TODO probably good to mask illegal moves here
-                pred = Utilities.mask_illegal(pred)
+                # # TODO probably good to mask illegal moves here
+                # pred = Utilities.mask_illegal(pred)
 
-                # calculate entropy at each board state for loss
-                probs = torch.softmax(pred, dim=-1)
-                dist = torch.distributions.Categorical(probs)
+                # # calculate entropy at each board state for loss
+                # probs = torch.softmax(pred, dim=-1)
+                # dist = torch.distributions.Categorical(probs)
 
-                action = dist.sample()
-                log_prob = dist.log_prob(action)
+                # action = dist.sample()
+                # log_prob = dist.log_prob(action)
 
-                # TODO implement this function
-                move = Utilities.index_to_move(action.item())
+                # # TODO implement this function
+                # move = Utilities.index_to_move(action.item())
 
                 # make move
                 game._make_move(move)
@@ -78,7 +79,7 @@ class BotTrainer:
                 done = new_board.has_ended()
                 if done:
                     # TODO check if this is how it works (by colour)
-                    reward = 1 if new_board.winner() == colour else -1
+                    reward = 1 if new_board.winner() == current_player else -1
 
                 # records experience
                 experiences[index]["boards"].append(board_tensor.squeeze(0))
@@ -87,6 +88,8 @@ class BotTrainer:
                 experiences[index]["values"].append(val.detach().squeeze())
                 experiences[index]["rewards"].append(reward)
                 experiences[index]["dones"].append(done)
+
+                # TODO make player 2 play (same bot but just make it move)
 
         return experiences
     

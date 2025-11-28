@@ -1,0 +1,204 @@
+import torch
+from torchrl.envs import EnvBase
+from torchrl.envs.utils import check_env_specs
+from torchrl.data import TensorDict, TensorSpec, UnboundedContinuousTensorSpec
+
+
+# TODO CREATE ENVIRONMENT TO MATCH HEXGAME 
+
+class TicTacToeEnv(EnvBase):
+    def __init__(self):
+        super().__init__()
+
+        # Board is a 3×3 grid flattened → 9 cells, each in {-1, 0, 1}
+        # 0 = empty, 1 = agent, -1 = opponent
+        self.observation_spec = UnboundedContinuousTensorSpec(shape=(9,))
+
+        # Action is index 0–8 (cell to place mark)
+        self.action_spec = TensorSpec(shape=(), dtype=torch.int64)
+
+        self.reward_spec = UnboundedContinuousTensorSpec(shape=(1,))
+        self.done_spec = TensorSpec(shape=(1,), dtype=torch.bool)
+
+        self.board = None
+        self.current_player = 1  # agent is always 1
+
+        check_env_specs(self)
+
+    def _reset(self, tensordict):
+        self.board = torch.zeros(9)
+        return TensorDict({
+            "obs": self.board.clone(),
+        }, batch_size=[])
+
+    def _step(self, tensordict):
+
+        action = tensordict["action"].item()
+
+        # invalid move
+        if self.board[action] != 0:
+            reward = torch.tensor([-1.0])  # penalty
+            done = torch.tensor([True])
+            return TensorDict({
+                "next_obs": self.board.clone(),
+                "reward": reward,
+                "done": done,
+            }, [])
+
+        # Agent move
+        self.board[action] = 1
+
+        # Check win/draw
+        won, draw = self._check_game_end(self.board)
+        if won:
+            return TensorDict({
+                "next_obs": self.board.clone(),
+                "reward": torch.tensor([1.0]),
+                "done": torch.tensor([True]),
+            }, [])
+
+        if draw:
+            return TensorDict({
+                "next_obs": self.board.clone(),
+                "reward": torch.tensor([0.0]),
+                "done": torch.tensor([True]),
+            }, [])
+
+        # Opponent random move
+        empty = (self.board == 0).nonzero().squeeze(1)
+        if len(empty) > 0:
+            opp_action = empty[torch.randint(len(empty), ())]
+            self.board[opp_action] = -1
+
+        won, draw = self._check_game_end(self.board)
+        if won:
+            return TensorDict({
+                "next_obs": self.board.clone(),
+                "reward": torch.tensor([-1.0]),
+                "done": torch.tensor([True]),
+            }, [])
+
+        if draw:
+            return TensorDict({
+                "next_obs": self.board.clone(),
+                "reward": torch.tensor([0.0]),
+                "done": torch.tensor([True]),
+            }, [])
+
+        # Continue the game
+        return TensorDict({
+            "next_obs": self.board.clone(),
+            "reward": torch.tensor([0.0]),
+            "done": torch.tensor([False]),
+        }, [])
+
+    def _check_game_end(self, board):
+        board = board.reshape(3, 3)
+        lines = []
+
+        lines.extend(list(board))                # rows
+        lines.extend(list(board.T))              # columns
+        lines.append(board.diagonal())           # diag
+        lines.append(torch.flip(board, [1]).diagonal())  # other diag
+
+        for line in lines:
+            if torch.all(line == 1):
+                return True, False
+            if torch.all(line == -1):
+                return True, False
+
+        if torch.all(board != 0):
+            return False, True
+
+        return False, False
+
+
+
+
+# TODO WRAP BOT INTO CALLABLE POLICY
+from torch.distributions import Categorical
+
+def policy(td):
+    td["board"]
+    logitspred, val = policy_module(td)["logits"]
+    dist = Categorical(logits=logits)
+    action = dist.sample()
+    return td.set("action", action)
+
+
+# TODO PPO LOSS AND ADVANTAGE
+
+from torchrl.objectives.ppo import ClipPPOLoss
+from torchrl.objectives.value import GAE
+
+gamma = 0.99
+lmbda = 0.95
+
+adv = GAE(
+    gamma=gamma,
+    lmbda=lmbda,
+    value_key="value",
+    reward_key="reward",
+    done_key="done"
+)
+
+loss_module = ClipPPOLoss(
+    actor=policy_module,
+    critic=policy_module,
+    critic_coef=0.5,
+    entropy_bonus=0.01,
+    clip_epsilon=0.2,
+)
+
+
+# TODO CREATE COLLECTOR
+
+from torchrl.collectors import SyncDataCollector
+
+env = TicTacToeEnv()
+
+collector = SyncDataCollector(
+    env,
+    policy,
+    frames_per_batch=100,
+    total_frames=40_000,
+)
+
+from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage
+
+rb = TensorDictReplayBuffer(
+    storage=LazyMemmapStorage(10_000)  # Enough for a few batches
+)
+
+# TODO CREATE TRAINING LOOP
+
+optimizer = torch.optim.Adam(policy_module.parameters(), lr=3e-4)
+for batch in collector:
+    # batch contains obs, action, reward, next_obs, done
+
+    # Compute value estimates for advantage
+    with torch.no_grad():
+        batch = policy_module(batch)
+        batch = adv(batch)
+
+    # Store in replay buffer
+    rb.add(batch)
+
+    # PPO typically does multiple epochs over same batch
+    for _ in range(4):       # PPO epochs
+        sub_batch = rb.sample(200)   # minibatch size
+
+        # Compute PPO loss
+        loss_td = loss_module(sub_batch)
+
+        loss = (
+            loss_td["loss_objective"]
+            + loss_td["loss_critic"]
+            + loss_td["loss_entropy"]
+        )
+
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+    print("Loss:", loss.item())
