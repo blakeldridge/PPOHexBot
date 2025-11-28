@@ -1,13 +1,19 @@
 import torch
+import torch.nn as nn
 from torchrl.envs import EnvBase
 from torchrl.envs.utils import check_env_specs
 from torchrl.data import TensorDict, TensorSpec, UnboundedContinuousTensorSpec
-
+from src.Game import Game 
+from src.Player import Player
+from src.CNNAgent import CNNAgent
+from src.Hexbot import CNNBot
+from src.Colour import Colour
+import random
 
 # TODO CREATE ENVIRONMENT TO MATCH HEXGAME 
 
 class TicTacToeEnv(EnvBase):
-    def __init__(self):
+    def __init__(self, bot_brain: nn.Module):
         super().__init__()
 
         # Board is a 3×3 grid flattened → 9 cells, each in {-1, 0, 1}
@@ -21,8 +27,19 @@ class TicTacToeEnv(EnvBase):
         self.done_spec = TensorSpec(shape=(1,), dtype=torch.bool)
 
         self.board = None
-        self.current_player = 1  # agent is always 1
-
+        self.bot_brain = bot_brain
+        # self.current_player = 1  # agent is always 1
+        # I think we need to flip a coin for whether our bot goes first or second. 
+        is_p1 = random.choice([True, False])
+        self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=CNNAgent(Colour.BLUE,self.bot_brain))
+        if not is_p1:
+            # We have to play a move from the opponent in this case, which is FUN. 
+            move = self.game.player1.make_move(turn=0, board=self.game.board, opp_move=None)
+            self.game._make_move(move)
+            self.player2.normal_board.update_board_state(move, Colour.RED)
+            self.board = self.player2.normal_board.get_board()
+            # I'm not sure if this is all that is needed to play out this move.
+            
         check_env_specs(self)
 
     def _reset(self, tensordict):
@@ -32,7 +49,6 @@ class TicTacToeEnv(EnvBase):
         }, batch_size=[])
 
     def _step(self, tensordict):
-
         action = tensordict["action"].item()
 
         # invalid move
@@ -117,10 +133,12 @@ class TicTacToeEnv(EnvBase):
 
 # TODO WRAP BOT INTO CALLABLE POLICY
 from torch.distributions import Categorical
+bot_brain = CNNBot(4)
+
 
 def policy(td):
-    td["board"]
-    logitspred, val = policy_module(td)["logits"]
+    board =     td["board"]
+    logits, val = bot_brain(board)
     dist = Categorical(logits=logits)
     action = dist.sample()
     return td.set("action", action)
@@ -142,7 +160,7 @@ adv = GAE(
     done_key="done"
 )
 
-loss_module = ClipPPOLoss(
+loss_module = ClipPPOLoss( # Need to do the multi-head thing here
     actor=policy_module,
     critic=policy_module,
     critic_coef=0.5,
@@ -155,7 +173,7 @@ loss_module = ClipPPOLoss(
 
 from torchrl.collectors import SyncDataCollector
 
-env = TicTacToeEnv()
+env = TicTacToeEnv(bot_brain=bot_brain)
 
 collector = SyncDataCollector(
     env,
@@ -172,13 +190,13 @@ rb = TensorDictReplayBuffer(
 
 # TODO CREATE TRAINING LOOP
 
-optimizer = torch.optim.Adam(policy_module.parameters(), lr=3e-4)
+optimizer = torch.optim.Adam(bot_brain.parameters(), lr=3e-4)
 for batch in collector:
     # batch contains obs, action, reward, next_obs, done
 
     # Compute value estimates for advantage
     with torch.no_grad():
-        batch = policy_module(batch)
+        batch = bot_brain(batch)
         batch = adv(batch)
 
     # Store in replay buffer
