@@ -1,10 +1,15 @@
 import pytest
 from src.Colour import Colour
-from src.Utilities import Utilities
+from src.NormalisedBoard import NormalisedBoard
 
 """
-Run command: python -m test.test_Utilities
+Run command: python -m test.test_NormalisedBoard
 """
+
+@pytest.fixture
+def normalised_board():
+    # Colour here does not matter
+    return NormalisedBoard(Colour.BLUE, Colour.RED)
 
 test_rotate_cell_coordinates_results = [
     (0, 0, Colour.BLUE, 11, 11, (0, 10)),
@@ -15,8 +20,8 @@ test_rotate_cell_coordinates_results = [
 ]
 
 @pytest.mark.parametrize("x, y, colour, row_num, column_num, expected_final_coordinates", test_rotate_cell_coordinates_results)
-def test_diversity_coefficient(x: int, y: int, colour: Colour, row_num: int, column_num: int, expected_final_coordinates: tuple):
-    actual_final_coordinates = Utilities.rotate_cell_coordinates(x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
+def test_rotate_cell_coordinates(normalised_board, x: int, y: int, colour: Colour, row_num: int, column_num: int, expected_final_coordinates: tuple):
+    actual_final_coordinates = normalised_board.rotate_cell_coordinates(x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
 
     assert actual_final_coordinates == expected_final_coordinates, f"Expect {expected_final_coordinates} but received: {actual_final_coordinates}"
 
