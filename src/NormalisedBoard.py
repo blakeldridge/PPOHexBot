@@ -1,3 +1,4 @@
+import copy
 from src.Move import Move
 from src.Colour import Colour
 
@@ -159,3 +160,19 @@ class NormalisedBoard:
     @property
     def turn(self) -> int:
         return self.__turn
+    
+    def __eq__(self, value) -> bool:
+        return self.__board == value.board
+    
+    def set_board_state(self, normalised_x: int, normalised_y: int, value: int):
+        """
+        For testing
+
+        :param normalised_x: The final x-coordinate
+        :param normalised_y: The final y-coordinate
+        """
+        assert value == -1 or value == 0 or value == 1, f"Invalid cell value (expect -1, 0, -1): {value}"
+
+        self.__board[normalised_y][normalised_x] = value
+
+        return copy.deepcopy(self)

@@ -8,11 +8,13 @@ Run command: python -m test.test_NormalisedBoard
 
 @pytest.fixture
 def normalised_board():
-    # Colour here does not matter
-    return NormalisedBoard(Colour.BLUE, Colour.RED)
+    return NormalisedBoard()
+
+# ==========================================
 
 # Expect blue to rotate clockwise 90 so that everything goes from top to bottom
 test_rotate_cell_coordinates_anticlockwise_90_results = [
+    # In the form of (original_x, original_y, colour, row_num, column_num, (new_x, new_y))
     (0, 0, Colour.BLUE, 11, 11, (0, 10)),
     (3, 7, Colour.BLUE, 11, 11, (7, 7)),
     (5, 2, Colour.BLUE, 11, 11, (2, 5)),
@@ -20,7 +22,10 @@ test_rotate_cell_coordinates_anticlockwise_90_results = [
     (3, 7, Colour.RED, 11, 11, (3, 7))
 ]
 
+# ==========================================
+
 test_rotate_cell_coordinates_clockwise_90_results = [
+    # In the form of (original_x, original_y, colour, row_num, column_num, (new_x, new_y))
     (0, 0, Colour.BLUE, 11, 11, (10, 0)),
     (3, 7, Colour.BLUE, 11, 11, (3, 3)),
     (5, 2, Colour.BLUE, 11, 11, (8, 5)),
@@ -28,10 +33,46 @@ test_rotate_cell_coordinates_clockwise_90_results = [
     (3, 7, Colour.RED, 11, 11, (3, 7))
 ]
 
+# ==========================================
+
+# NOTE: Order matters here because we will be using the same instance of NormalisedBoard
+expected_board_states = []
+# set_board_state() returns a deep copy
+current_normalised_board = NormalisedBoard()
+
+# Make a move
+current_normalised_board = current_normalised_board.set_board_state(0, 0, 1)
+expected_board_states.append(current_normalised_board)
+
+# Make a move
+# Swap move
+current_normalised_board = current_normalised_board.set_board_state(0, 0, -1)
+expected_board_states.append(current_normalised_board)
+
+# Make a move
+current_normalised_board = current_normalised_board.set_board_state(5, 7, 1)
+expected_board_states.append(current_normalised_board)
+
+# Make a move
+current_normalised_board = current_normalised_board.set_board_state(4, 6, -1)
+expected_board_states.append(current_normalised_board)
+
+# Make a move
+current_normalised_board = current_normalised_board.set_board_state(8, 2, 1)
+expected_board_states.append(current_normalised_board)
+
+
 test_update_board_state_results = [
-    ...
+    # In the form of ((move_x, move_y), colour, new_turn_num, new_board_state)
+    ((0, 0), Colour.RED, 1, expected_board_states[0]), 
+    ((-1, -1), Colour.BLUE, 2, expected_board_states[1]), 
+    ((5, 7), Colour.RED, 3, expected_board_states[2]), 
+    ((6, 6), Colour.BLUE, 4, expected_board_states[3]), 
+    ((8, 2), Colour.RED, 5, expected_board_states[4])
 ]
 
+# ==========================================
+# TODO: Add unit test for is_valid_move()
 test_is_valid_move_results = []
 
 @pytest.mark.parametrize("x, y, colour, row_num, column_num, expected_final_coordinates", test_rotate_cell_coordinates_anticlockwise_90_results)
