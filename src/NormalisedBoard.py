@@ -9,15 +9,16 @@ from src.Colour import Colour
 -1 - BLUE
 """
 
+
 class NormalisedBoard:
 
     def __init__(self):
         # NOTE: To access (x, y), do self.__board[y][x]
         self.__board = [[0 for j in range(11)] for i in range(11)]
         self.__last_move = None
-        self.__turn = 0
+        # self.__turn = 0
 
-    def update_board_state(self, move: Move, colour: Colour) -> None:
+    def update_board_state(self, move: Move, moveColour: Colour, ourColour: Colour, turn: int) -> None:
         """
         Update the board state by playing the given move
         Docstring for update_board_state
@@ -29,34 +30,34 @@ class NormalisedBoard:
         # Someone should probably check this again? Also maybe more validation?
         # UPDATE: Red always goes first
 
-        if move.x == -1 and move.y == -1:
+        if turn == 2 and move.x == -1 and move.y == -1:
             # Swap move
             # NOTE: We do not check whether the colour of this move matches the colour of the second player -> we only check the turn number
             # We set 1 here because we only increment self.__turn after we expect to have 1 piece only
-            assert self.__turn == 1, f"Invalid turn number to do swap move (expect 1): {self.__turn}"
+            # assert self.__turn == 1, f"Invalid turn number to do swap move (expect 1): {self.__turn}"
 
             last_move_x = self.__last_move.x
             last_move_y = self.__last_move.y
 
-            self.__board[last_move_y][last_move_x] = 0  # Remove the old RED piece
-            self.__board[last_move_x][last_move_y] = -1  # BLUE piece
+            # Remove the old RED piece
+            self.__board[last_move_y][last_move_x] = 0
+            self.__board[last_move_x][last_move_y] = 1 if ourColour == moveColour else -1
         else:
             # Normal move
-            assert self.is_valid_move(move=move, colour=colour), f"Not a valid move: ({move.x}, {move.y})"
+            assert self.is_valid_move(
+                move=move, colour=moveColour), f"Not a valid move: ({move.x}, {move.y})"
 
-            normalised_move_x, normalised_move_y = self.rotate_cell_coordinates_clockwise_90(
-                x=move.x, 
-                y=move.y, 
-                colour=colour, 
-            )
+            normalised_move_x = move.x
+            normalised_move_y = move.y
+            if ourColour == Colour.BLUE:
+                normalised_move_x = move.y
+                normalised_move_y = move.x
 
-            if colour == Colour.RED:
+            if moveColour == ourColour:
                 self.__board[normalised_move_y][normalised_move_x] = 1
-            elif colour == Colour.BLUE:
-                self.__board[normalised_move_y][normalised_move_x] = -1
             else:
-                raise Exception(f"Invalid colour: {colour}")
-        
+                self.__board[normalised_move_y][normalised_move_x] = -1
+
         self.__last_move = move
         self.__turn += 1
 
@@ -111,7 +112,7 @@ class NormalisedBoard:
         else:
             # Rotate anti-clockwise by 90 degree
             return (y, column_num - x - 1)
-        
+
     def rotate_cell_coordinates_clockwise_90(self, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
         """
         For converting coordinates in the real world to normalised board coordinates
@@ -137,9 +138,10 @@ class NormalisedBoard:
             return False
 
         if (0 <= move.x < column_num) and (0 <= move.y < row_num):
-            normalised_x, normalised_y = self.rotate_cell_coordinates_clockwise_90(move.x, move.y, colour=colour, row_num=row_num, column_num=column_num)
+            normalised_x, normalised_y = self.rotate_cell_coordinates_clockwise_90(
+                move.x, move.y, colour=colour, row_num=row_num, column_num=column_num)
 
-            # Is the cell occupied already? 
+            # Is the cell occupied already?
             cell = self.__board[normalised_y][normalised_x]
 
             return cell == 0
@@ -156,14 +158,14 @@ class NormalisedBoard:
     @property
     def last_move(self) -> Move:
         return self.__last_move
-    
+
     @property
     def turn(self) -> int:
         return self.__turn
-    
+
     def __eq__(self, value) -> bool:
         return self.__board == value.board
-    
+
     def set_board_state(self, normalised_x: int, normalised_y: int, value: int):
         """
         For testing
@@ -171,7 +173,8 @@ class NormalisedBoard:
         :param normalised_x: The final x-coordinate
         :param normalised_y: The final y-coordinate
         """
-        assert value == -1 or value == 0 or value == 1, f"Invalid cell value (expect -1, 0, -1): {value}"
+        assert value == - \
+            1 or value == 0 or value == 1, f"Invalid cell value (expect -1, 0, -1): {value}"
 
         # TODO: Maybe some days later, I will have the time to understand this work but not return copy.deepcopy(self) after modifying self.__board
         new_board = copy.deepcopy(self)
@@ -182,11 +185,11 @@ class NormalisedBoard:
 
     def __str__(self) -> str:
         board_string = ""
-        
+
         for row in self.__board:
             for cell in row:
                 board_string += f"[{cell}]"
 
             board_string += f"\n"
-        
+
         return board_string
