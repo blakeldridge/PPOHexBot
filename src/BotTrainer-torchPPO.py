@@ -34,11 +34,15 @@ class TicTacToeEnv(EnvBase):
         self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=CNNAgent(Colour.BLUE,self.bot_brain))
         if not is_p1:
             # We have to play a move from the opponent in this case, which is FUN. 
-            move = self.game.player1.make_move(turn=0, board=self.game.board, opp_move=None)
+            self.learning_agent = self.game.player2
+            self.game._turn +=1
+            move = self.game.player1.make_move(self.game._turn, board=self.game.board, opp_move=None)
             self.game._make_move(move)
             self.player2.normal_board.update_board_state(move, Colour.RED)
             self.board = self.player2.normal_board.get_board()
             # I'm not sure if this is all that is needed to play out this move.
+        else:
+            self.learning_agent = self.game.player1
             
         check_env_specs(self)
 
@@ -49,8 +53,9 @@ class TicTacToeEnv(EnvBase):
         }, batch_size=[])
 
     def _step(self, tensordict):
-        action = tensordict["action"].item()
-
+        move_probs = tensordict["move_prob"]
+        self.game._turn += 1 # This is how the game class handles things. It just increases the turn before moves are taken.
+        # It also increases each player's move number, so they'll count each move that they make, which seems weird with swaps, but it's never used, at least in our implementation.
         # invalid move
         if self.board[action] != 0:
             reward = torch.tensor([-1.0])  # penalty
@@ -80,7 +85,7 @@ class TicTacToeEnv(EnvBase):
                 "done": torch.tensor([True]),
             }, [])
 
-        # Opponent random move
+        # Opponent random move. TODO, change this to get the move from the opponent bot/agent we use.
         empty = (self.board == 0).nonzero().squeeze(1)
         if len(empty) > 0:
             opp_action = empty[torch.randint(len(empty), ())]
@@ -137,7 +142,7 @@ bot_brain = CNNBot(4)
 
 
 def policy(td):
-    board =     td["board"]
+    board = td["obs"]
     logits, val = bot_brain(board)
     dist = Categorical(logits=logits)
     action = dist.sample()
