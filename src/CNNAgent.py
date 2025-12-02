@@ -14,14 +14,17 @@ class CNNAgent(AgentBase):
         
     def make_move(self, turn: int, board: Board, opp_move: Move | None, train=False) -> Move:
         """Makes a move based on the current board state."""
-        # This should get replaced later with Joe and Jacob's board class.
-        self.normal_board.update_board_state(opp_move,Colour.RED if self.colour == Colour.Blue else Colour.BLUE, self.colour, turn)
+        
+        
+        # I'm not sure if we should update its state based on the opponent move. From how it seems to get called in the environment, we might have to get a proper board state before we do this
+        if not train: # In normal play, update the board here. During training, it will be updated before this anyway.
+            self.normal_board.update_board_state(opp_move,Colour.RED if self.colour == Colour.Blue else Colour.BLUE, self.colour, turn)
         board_tensor = self.normal_board.get_board().unsqueeze(0) # TODO: Figure out if I need to unsqueeze this. I'm not sure how it does on this.
         # Get move probabilities from the neural network
         self.bot_brain.eval()
         with torch.no_grad():
-            move_probs, _ = self.bot_brain(board_tensor).squeeze() # Squeeze gets rid of this stupid batch dimension.
+            move_probs, _ = self.bot_brain(board_tensor).squeeze() # Squeeze gets rid of this stupid batch dimension. I'm not sure if it will be there, or nto.
         
-        move = self.normal_board.get_best_valid_move(move_probs, board.board, turn, self.colour, board._size, board._size, train)
-        self.normal_board.update_board_state(move, self.colour, turn,)
+        move = self.normal_board.get_best_valid_move(move_probs,  turn, self.colour, board._size, board._size, train)
+        self.normal_board.update_board_state(move, self.colour, self.colour,turn)
         return move

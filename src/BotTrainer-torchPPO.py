@@ -12,7 +12,7 @@ import random
 
 # TODO CREATE ENVIRONMENT TO MATCH HEXGAME 
 
-class TicTacToeEnv(EnvBase):
+class HexEnv(EnvBase):
     def __init__(self, bot_brain: nn.Module):
         super().__init__()
 
@@ -27,112 +27,99 @@ class TicTacToeEnv(EnvBase):
         self.done_spec = TensorSpec(shape=(1,), dtype=torch.bool)
 
         self.board = None
+        self.opp_move = None
         self.bot_brain = bot_brain
         # self.current_player = 1  # agent is always 1
         # I think we need to flip a coin for whether our bot goes first or second. 
-        is_p1 = random.choice([True, False])
+        self.is_p1 = random.choice([True, False])
+        self.__handle_game_initialisation()
+            
+        check_env_specs(self)
+
+    def __handle_game_initialisation(self):
+        
         self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=CNNAgent(Colour.BLUE,self.bot_brain))
-        if not is_p1:
+        if not self.is_p1:
             # We have to play a move from the opponent in this case, which is FUN. 
             self.learning_agent = self.game.player2
             self.game._turn +=1
             move = self.game.player1.make_move(self.game._turn, board=self.game.board, opp_move=None)
+            self.opp_move = move
             self.game._make_move(move)
-            self.player2.normal_board.update_board_state(move, Colour.RED)
+            self.player2.normal_board.update_board_state(move, Colour.RED, Colour.BLUE, self.game._turn) # During training, we have to keep on calling the update_board_state for our learning agent after the opponent makes their move.
+            #I'm not sure this environment needs to track the board, might just be able to pull it out of this player.
             self.board = self.player2.normal_board.get_board()
-            # I'm not sure if this is all that is needed to play out this move.
         else:
             self.learning_agent = self.game.player1
-            
-        check_env_specs(self)
-
+        
+    
+    
     def _reset(self, tensordict):
-        self.board = torch.zeros(9)
-        return TensorDict({
-            "obs": self.board.clone(),
-        }, batch_size=[])
+        #If I have to reset, then the main thing is resetting the board state
+        # No clue what tensordict would be passed into here.
+        self.__handle_game_initialisation()
 
     def _step(self, tensordict):
         move_probs = tensordict["move_prob"]
         self.game._turn += 1 # This is how the game class handles things. It just increases the turn before moves are taken.
         # It also increases each player's move number, so they'll count each move that they make, which seems weird with swaps, but it's never used, at least in our implementation.
-        # invalid move
-        if self.board[action] != 0:
-            reward = torch.tensor([-1.0])  # penalty
-            done = torch.tensor([True])
-            return TensorDict({
-                "next_obs": self.board.clone(),
-                "reward": reward,
-                "done": done,
-            }, [])
-
-        # Agent move
-        self.board[action] = 1
-
+        our_player = self.game.player1 if self.is_p1 else self.game.player2 
+        opp_player = self.game.player2 if self.is_p1 else self.game.playe1
+        our_player.turn += 1
+        
+        move = our_player.make_move(self.game.turn,self.game.board,self.opp_move,train=True) # Honestly, could probably make opp_move an optional argument as well, it shouldn't do anything here
+        if self.game.is_valid_move(move):
+            self.game._make_move(move)
+        else:
+            raise ValueError("our agent's move was invalid according to the game")
+        
         # Check win/draw
-        won, draw = self._check_game_end(self.board)
+        won = self.game.board.has_ended(our_player.colour)
         if won:
             return TensorDict({
-                "next_obs": self.board.clone(),
-                "reward": torch.tensor([1.0]),
-                "done": torch.tensor([True]),
-            }, [])
-
-        if draw:
-            return TensorDict({
-                "next_obs": self.board.clone(),
-                "reward": torch.tensor([0.0]),
-                "done": torch.tensor([True]),
-            }, [])
-
-        # Opponent random move. TODO, change this to get the move from the opponent bot/agent we use.
-        empty = (self.board == 0).nonzero().squeeze(1)
-        if len(empty) > 0:
-            opp_action = empty[torch.randint(len(empty), ())]
-            self.board[opp_action] = -1
-
+                    "next_obs": our_player.normal_board,
+                    "reward": torch.tensor([1.0]),
+                    "done": torch.tensor([True]),
+                }, [])
         won, draw = self._check_game_end(self.board)
-        if won:
+        # if won:
+        #     return TensorDict({
+        #         "next_obs": self.board.clone(),
+        #         "reward": torch.tensor([1.0]),
+        #         "done": torch.tensor([True]),
+        #     }, [])
+
+        # Opponent move
+        opp_move = opp_player.make_move(self.game.turn,self.game.board,move,train=False) # We're not training this one, so it can have its internal state lag behind a little.
+        self.opp_move = opp_move # This tracking might just be unnecessary, we'll see if we find a better way around updating state.
+        
+        if self.game.is_valid_move(opp_move):
+            self.game._make_move(opp_move)
+        else:
+            raise ValueError("Opponent agent generated an invalid move.")
+        
+
+        lost = self.game.board.has_ended(opp_player.colour)
+        if lost:
             return TensorDict({
-                "next_obs": self.board.clone(),
+                "next_obs": our_player.normal_board.clone(),
                 "reward": torch.tensor([-1.0]),
                 "done": torch.tensor([True]),
             }, [])
 
         if draw:
             return TensorDict({
-                "next_obs": self.board.clone(),
+                "next_obs": our_player.normal_board.clone(),
                 "reward": torch.tensor([0.0]),
                 "done": torch.tensor([True]),
             }, [])
 
         # Continue the game
         return TensorDict({
-            "next_obs": self.board.clone(),
-            "reward": torch.tensor([0.0]),
+            "next_obs": our_player.normal_board.clone(),
+            "reward": torch.tensor([0.0]), # I wonder if I'm meant to put the value prediction in here. Or if it's just meant to kinda lie there and accumulate.
             "done": torch.tensor([False]),
         }, [])
-
-    def _check_game_end(self, board):
-        board = board.reshape(3, 3)
-        lines = []
-
-        lines.extend(list(board))                # rows
-        lines.extend(list(board.T))              # columns
-        lines.append(board.diagonal())           # diag
-        lines.append(torch.flip(board, [1]).diagonal())  # other diag
-
-        for line in lines:
-            if torch.all(line == 1):
-                return True, False
-            if torch.all(line == -1):
-                return True, False
-
-        if torch.all(board != 0):
-            return False, True
-
-        return False, False
-
 
 
 
@@ -142,11 +129,15 @@ bot_brain = CNNBot(4)
 
 
 def policy(td):
-    board = td["obs"]
-    logits, val = bot_brain(board)
-    dist = Categorical(logits=logits)
-    action = dist.sample()
-    return td.set("action", action)
+    board = td["observation"]
+    move_probs, val = bot_brain(board)
+    # dist = Categorical(logits=logits)
+    # action = dist.sample()
+    td = TensorDict({
+        "move_probs": move_probs,
+        "eval": val
+    })
+    return td
 
 
 # TODO PPO LOSS AND ADVANTAGE
@@ -178,7 +169,7 @@ loss_module = ClipPPOLoss( # Need to do the multi-head thing here
 
 from torchrl.collectors import SyncDataCollector
 
-env = TicTacToeEnv(bot_brain=bot_brain)
+env = HexEnv(bot_brain=bot_brain)
 
 collector = SyncDataCollector(
     env,
