@@ -1,11 +1,12 @@
 from src.Move import Move
 from src.Colour import Colour
+import torch
 
 
 class NormalisedBoard:
 
     def __init__(self, playerColour: Colour, opponentColour: Colour):
-        self.board = [[1 for j in range(11)] for i in range(11)]
+        self.board = torch.tensor([[1 for j in range(11)] for i in range(11)])
         self.lastMove = None
         self.playerColour = playerColour
         self.opponentColour = opponentColour
