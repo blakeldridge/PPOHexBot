@@ -15,7 +15,7 @@ class NormalisedBoard:
 
     def __init__(self, our_colour: Colour):
         # NOTE: To access (x, y), do self.__board[y][x]
-        self.__board = torch.zeros((11, 11), dtype=torch.int8)
+        self.__board = torch.zeros((11, 11), dtype=torch.float32) # Float is just for compatability with other stuff.
         self.__last_move = None
         self.__turn = 0
         self.__our_colour = our_colour

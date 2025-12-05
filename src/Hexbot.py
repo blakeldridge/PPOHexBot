@@ -43,7 +43,7 @@ class Common(nn.Module):
     def forward(self, x):
         x = self.stem(x)
         x = self.res_blocks(x)
-        x = torch.flatten(x, start_dim=1)
+        x = torch.flatten(x) # We'll probably need to make this actually pay attention to what layers it flattens.
         x = self.fc(x)
         return x
 
@@ -51,9 +51,11 @@ class Policy(nn.Module):
     def __init__(self):
         super(Policy, self).__init__()
         self.policy = nn.Linear(128, 121)
+        self.softmax = nn.Softmax()
 
     def forward(self, x):
-        return self.policy(x)
+        x = torch.sigmoid(self.policy(x))
+        return self.softmax(x)
     
 class Value(nn.Module):
     def __init__(self):
@@ -65,7 +67,7 @@ class Value(nn.Module):
 
 class CNNBot():
     def __init__(self, layers):
-        common = TensorDictModule(Common(layers), in_keys=["obs"], out_keys=["hidden"])
+        common = TensorDictModule(Common(layers), in_keys=["observation"], out_keys=["hidden"])
         policy_head = TensorDictModule(Policy(), in_keys=["hidden"], out_keys=["action"])
         value_head = TensorDictModule(Value(), in_keys=["hidden"], out_keys=["value"])
         self.model = ActorValueOperator(common, policy_head, value_head)

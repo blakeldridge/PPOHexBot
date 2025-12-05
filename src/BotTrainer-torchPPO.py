@@ -2,43 +2,52 @@ import torch
 import torch.nn as nn
 from torchrl.envs import EnvBase
 from torchrl.envs.utils import check_env_specs
-from torchrl.data import TensorDict, TensorSpec, UnboundedContinuousTensorSpec
+from tensordict import TensorDict
+from torch.distributions import Categorical
+from torchrl.objectives.ppo import ClipPPOLoss
+from torchrl.objectives.value import GAE
+from torchrl.collectors import SyncDataCollector
+from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, TensorSpec, UnboundedContinuousTensorSpec, BoundedTensorSpec
+
 from src.Game import Game 
 from src.Player import Player
 from src.CNNAgent import CNNAgent
 from src.Hexbot import CNNBot
 from src.Colour import Colour
 import random
+from src.agent.naive_agent.native_agent import NaiveAgent
 
 # TODO CREATE ENVIRONMENT TO MATCH HEXGAME 
 
 class HexEnv(EnvBase):
-    def __init__(self, bot_brain: nn.Module):
+    def __init__(self, bot_brain):
         super().__init__()
 
         # Board is a 3×3 grid flattened → 9 cells, each in {-1, 0, 1}
         # 0 = empty, 1 = agent, -1 = opponent
-        self.observation_spec = UnboundedContinuousTensorSpec(shape=(9,))
+        self.observation_spec = UnboundedContinuousTensorSpec(shape=(11,11), dtype=torch.float32)
 
         # Action is index 0–8 (cell to place mark)
-        self.action_spec = TensorSpec(shape=(), dtype=torch.int64)
+        self.action_spec = BoundedTensorSpec(low=0, high=1, shape=(121), dtype=torch.float64)
 
         self.reward_spec = UnboundedContinuousTensorSpec(shape=(1,))
-        self.done_spec = TensorSpec(shape=(1,), dtype=torch.bool)
+        self.done_spec = BoundedTensorSpec(low=0, high=1, shape=(1,), dtype=torch.bool)
 
         self.board = None
         self.opp_move = None
         self.bot_brain = bot_brain
         # self.current_player = 1  # agent is always 1
         # I think we need to flip a coin for whether our bot goes first or second. 
-        self.is_p1 = random.choice([True, False])
+        self.is_p1 = True #random.choice([True, False])
         self.__handle_game_initialisation()
             
         check_env_specs(self)
 
+    def _set_seed(self, seed):
+        pass
+
     def __handle_game_initialisation(self):
-        
-        self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=CNNAgent(Colour.BLUE,self.bot_brain))
+        self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=NaiveAgent(Colour.BLUE))
         if not self.is_p1:
             # We have to play a move from the opponent in this case, which is FUN. 
             self.learning_agent = self.game.player2
@@ -51,24 +60,33 @@ class HexEnv(EnvBase):
             self.board = self.player2.normal_board.get_board()
         else:
             self.learning_agent = self.game.player1
-        
-    
     
     def _reset(self, tensordict):
         #If I have to reset, then the main thing is resetting the board state
         # No clue what tensordict would be passed into here.
         self.__handle_game_initialisation()
+        our_player, _ = self.__get_player()
+        return TensorDict({"observation":our_player.normal_board.board.clone()})
+    
+    def __get_player(self):
+        our_player = self.game.player1 if self.is_p1 else self.game.player2 
+        opp_player = self.game.player2 if self.is_p1 else self.game.player1
+        return our_player, opp_player
 
     def _step(self, tensordict):
-        move_probs = tensordict["move_prob"]
+        action = tensordict["action"]
         self.game._turn += 1 # This is how the game class handles things. It just increases the turn before moves are taken.
         # It also increases each player's move number, so they'll count each move that they make, which seems weird with swaps, but it's never used, at least in our implementation.
-        our_player = self.game.player1 if self.is_p1 else self.game.player2 
-        opp_player = self.game.player2 if self.is_p1 else self.game.playe1
-        our_player.turn += 1
+        our_player, opp_player = self.__get_player()
+        # our_player.turn += 1
+
+        normal_board = our_player.normal_board
+
+        move = normal_board.get_best_valid_move(action)
+        normal_board.update_board_state(move, our_player.colour)
         
-        move = our_player.make_move(self.game.turn,self.game.board,self.opp_move,train=True) # Honestly, could probably make opp_move an optional argument as well, it shouldn't do anything here
-        if self.game.is_valid_move(move):
+        # move = our_player.make_move(self.game.turn,self.game.board,self.opp_move,train=True) # Honestly, could probably make opp_move an optional argument as well, it shouldn't do anything here
+        if self.game.is_valid_move(move, self.game._turn, self.game._board):
             self.game._make_move(move)
         else:
             raise ValueError("our agent's move was invalid according to the game")
@@ -77,23 +95,17 @@ class HexEnv(EnvBase):
         won = self.game.board.has_ended(our_player.colour)
         if won:
             return TensorDict({
-                    "next_obs": our_player.normal_board,
+                    "observation": our_player.normal_board.board.clone(),
                     "reward": torch.tensor([1.0]),
                     "done": torch.tensor([True]),
                 }, [])
-        won, draw = self._check_game_end(self.board)
-        # if won:
-        #     return TensorDict({
-        #         "next_obs": self.board.clone(),
-        #         "reward": torch.tensor([1.0]),
-        #         "done": torch.tensor([True]),
-        #     }, [])
 
         # Opponent move
-        opp_move = opp_player.make_move(self.game.turn,self.game.board,move,train=False) # We're not training this one, so it can have its internal state lag behind a little.
+        opp_move = opp_player.make_move(self.game.turn,self.game.board,move) # We're not training this one, so it can have its internal state lag behind a little.
         self.opp_move = opp_move # This tracking might just be unnecessary, we'll see if we find a better way around updating state.
-        
-        if self.game.is_valid_move(opp_move):
+        normal_board.update_board_state(opp_move, opp_player.colour)
+
+        if self.game.is_valid_move(opp_move,self.game._turn, self.game._board):
             self.game._make_move(opp_move)
         else:
             raise ValueError("Opponent agent generated an invalid move.")
@@ -102,48 +114,34 @@ class HexEnv(EnvBase):
         lost = self.game.board.has_ended(opp_player.colour)
         if lost:
             return TensorDict({
-                "next_obs": our_player.normal_board.clone(),
+                "observation": our_player.normal_board.board.clone(),
                 "reward": torch.tensor([-1.0]),
                 "done": torch.tensor([True]),
             }, [])
 
-        if draw:
+        else: #Carry on game, we can't draw in Hex
             return TensorDict({
-                "next_obs": our_player.normal_board.clone(),
+                "observation": our_player.normal_board.board.clone(),
                 "reward": torch.tensor([0.0]),
                 "done": torch.tensor([True]),
             }, [])
 
-        # Continue the game
-        return TensorDict({
-            "next_obs": our_player.normal_board.clone(),
-            "reward": torch.tensor([0.0]), # I wonder if I'm meant to put the value prediction in here. Or if it's just meant to kinda lie there and accumulate.
-            "done": torch.tensor([False]),
-        }, [])
-
 
 
 # TODO WRAP BOT INTO CALLABLE POLICY
-from torch.distributions import Categorical
-bot_brain = CNNBot(4)
-
+bot_brain = CNNBot(4).get_model()
 
 def policy(td):
-    board = td["observation"]
-    move_probs, val = bot_brain(board)
-    # dist = Categorical(logits=logits)
-    # action = dist.sample()
-    td = TensorDict({
-        "move_probs": move_probs,
-        "eval": val
-    })
+    # print("\n\n\n\n\n Debugging")
+    
+    # td = bot_brain(td)
+    td["observation"] = torch.unsqueeze(td["observation"].to(torch.float32),0)
+    # print(td["observation"])
+    td = bot_brain.get_policy_operator()(td)
+    # print(td["action"])
     return td
 
-
 # TODO PPO LOSS AND ADVANTAGE
-
-from torchrl.objectives.ppo import ClipPPOLoss
-from torchrl.objectives.value import GAE
 
 gamma = 0.99
 lmbda = 0.95
@@ -151,24 +149,18 @@ lmbda = 0.95
 adv = GAE(
     gamma=gamma,
     lmbda=lmbda,
-    value_key="value",
-    reward_key="reward",
-    done_key="done"
+    value_network=bot_brain.get_value_operator()
 )
 
 loss_module = ClipPPOLoss( # Need to do the multi-head thing here
-    actor=policy_module,
-    critic=policy_module,
+    actor=bot_brain.get_policy_operator(),
+    critic=bot_brain.get_value_operator(),
     critic_coef=0.5,
     entropy_bonus=0.01,
     clip_epsilon=0.2,
 )
 
-
 # TODO CREATE COLLECTOR
-
-from torchrl.collectors import SyncDataCollector
-
 env = HexEnv(bot_brain=bot_brain)
 
 collector = SyncDataCollector(
@@ -177,8 +169,6 @@ collector = SyncDataCollector(
     frames_per_batch=100,
     total_frames=40_000,
 )
-
-from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage
 
 rb = TensorDictReplayBuffer(
     storage=LazyMemmapStorage(10_000)  # Enough for a few batches
