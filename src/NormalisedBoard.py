@@ -13,13 +13,14 @@ import torch
 
 class NormalisedBoard:
 
-    def __init__(self, our_colour: Colour):
+    def __init__(self, our_colour: Colour, row_num=11, column_num=11):
         # NOTE: To access (x, y), do self.__board[y][x]
-        self.__board = torch.tensor(
-            [[0 for j in range(11)] for i in range(11)])
+        self.__board = torch.zeros((row_num, column_num), dtype=torch.int64)
         self.__last_move = None
         self.__turn = 0
         self.__our_colour = our_colour
+        self.__row_num = row_num
+        self.__column_num = column_num
 
         # For optimisation
         # It is slower to create a PyTorch tensor than setting the value of an existing PyTorch tensor
@@ -91,27 +92,21 @@ class NormalisedBoard:
         self.__last_move = move
         self.__turn += 1
 
-    def get_best_valid_move(self, move_probabilities: torch.Tensor, row_num=11, column_num=11) -> Move:
+    def get_best_valid_move(self, move_probabilities: torch.Tensor) -> Move:
         """
         If we are red, don't rotate. If we are blue, rotate. 
 
         :param move_probabilities: A list of softmax probabilities of the moves (including invalid moves)
             - Go in the order [0, 0], [0, 1], [0, 2], ..., [0, 10], [1, 0], [1, 1], ...
             - Note that this is from the perspective of AI
-        :param row_num: Number of rows of the board
-        :param column_num: Number of columns of the board
         """
         assert len(move_probabilities) == (
-            row_num * column_num), f"Invalid shape of move_probabilities (expect {row_num * column_num}): {len(move_probabilities)}"
+            self.__row_num * self.__column_num), f"Invalid shape of move_probabilities (expect {self.__row_num * self.__column_num}): {len(move_probabilities)}"
 
         probaiblities_sorted, cell_ids_sorted = torch.sort(
             move_probabilities, descending=True)
 
-        move_coordinates_sorted = self.cell_id_to_coordinates(
-            cell_ids=cell_ids_sorted,
-            row_num=row_num,
-            column_num=column_num
-        )
+        move_coordinates_sorted = self.cell_id_to_coordinates(cell_ids=cell_ids_sorted)
 
         moves_validity = self.is_valid_move_core(
             move_coordinates=move_coordinates_sorted)
@@ -128,47 +123,19 @@ class NormalisedBoard:
 
         return Move(best_valid_move_coordinates[0], best_valid_move_coordinates[1])
 
-    def rotate_cell_coordinates_anticlockwise_90(self, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
-        """
-        For converting normalised board coordinates to coordinates in the real world. 
-        If it is blue, we rotate it anticlockwise 90. 
-        If it is red, don't rotate. 
-
-        NOTE: Deprecated
-        """
-        if colour == Colour.RED:
-            return (x, y)
-        else:
-            # Rotate anti-clockwise by 90 degree
-            return (y, column_num - x - 1)
-
-    def rotate_cell_coordinates_clockwise_90(self, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
-        """
-        For converting coordinates in the real world to normalised board coordinates
-        If it is blue, we rotate it clockwise 90. 
-        If it is red, don't rotate. 
-
-        NOTE: Deprecated
-        """
-        if colour == Colour.RED:
-            return (x, y)
-        else:
-            # Rotate clockwise by 90 degree
-            return (row_num - y - 1, x)
-
-    def cell_id_to_coordinates(self, cell_ids: torch.Tensor, row_num=11, column_num=11) -> torch.Tensor:
+    def cell_id_to_coordinates(self, cell_ids: torch.Tensor) -> torch.Tensor:
         """
         Converts integer move IDs to (x, y) coordinates.
 
         :param cell_ids: A PyTorch tensor with dtype int64 and shape [N] representing the ids of cells going in the order [0, 0], [0, 1], [0, 2], ..., [0, 10], [1, 0], [1, 1], ...
         :return: A 2D tensor in the form of [[x_1, y_1], [x_2, y_2], ...]
         """
-        xs = cell_ids % column_num
-        ys = cell_ids // row_num
+        xs = cell_ids % self.__column_num
+        ys = cell_ids // self.__row_num
 
         return torch.stack([xs, ys], dim=1)
 
-    def is_valid_move_core(self, move_coordinates: torch.Tensor, row_num=11, column_num=11) -> torch.Tensor:
+    def is_valid_move_core(self, move_coordinates: torch.Tensor) -> torch.Tensor:
         """
         :param move_coordinates: A 2D tensor in the form of [[move_1_x, move_1_y], [move_2_x, move_2_y], ...]
         :type move_coordinates: torch.Tensor
@@ -191,7 +158,7 @@ class NormalisedBoard:
 
         # A tensor of boolean values -> can be used to index another tensor (all values with True-index will be selected)
         is_out_of_bound = (~is_swap_move) & ((xs < 0) | (
-            xs >= column_num) | (ys < 0) | (ys >= row_num))
+            xs >= self.__column_num) | (ys < 0) | (ys >= self.__row_num))
 
         if torch.any(is_out_of_bound):
             raise ValueError(
@@ -203,7 +170,7 @@ class NormalisedBoard:
         # NOTE: Order matter -> must check is_swap_move first so that we do not need to check it again when checking is_cells_empty
         return is_swap_move | ((~is_out_of_bound) & is_cells_empty)
 
-    def is_valid_move(self, move: Move, row_num=11, column_num=11) -> bool:
+    def is_valid_move(self, move: Move) -> bool:
         """
         Checks if the move can be made by the given player at the given
         position.
@@ -217,8 +184,7 @@ class NormalisedBoard:
         self.__tensor_buffer[0, 0] = move.x
         self.__tensor_buffer[0, 1] = move.y
 
-        move_validity = self.is_valid_move_core(
-            move_coordinates=self.__tensor_buffer, row_num=row_num, column_num=column_num).item()
+        move_validity = self.is_valid_move_core(move_coordinates=self.__tensor_buffer).item()
 
         # bool() is used here just in case move_validity is a PyTorch bool type instead of Python native type
         return bool(move_validity)
@@ -232,16 +198,20 @@ class NormalisedBoard:
         return self.__last_move
 
     @property
-    def turn(self) -> int:
-        return self.__turn
-
-    @property
     def our_colour(self) -> Colour:
         return self.__our_colour
 
     @property
     def tensor_buffer(self) -> torch.Tensor:
         return self.__tensor_buffer
+    
+    @property
+    def row_num(self) -> int:
+        return self.__row_num
+    
+    @property
+    def column_num(self) -> int:
+        return self.__column_num
 
     def __eq__(self, value: torch.Tensor) -> bool:
         return torch.equal(self.__board, value.board)

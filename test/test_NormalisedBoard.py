@@ -26,30 +26,6 @@ def normalised_board_player_2():
 
 # ==========================================
 
-
-# Expect blue to rotate clockwise 90 so that everything goes from top to bottom
-test_rotate_cell_coordinates_anticlockwise_90_results = [
-    # In the form of (original_x, original_y, colour, row_num, column_num, (new_x, new_y))
-    (0, 0, Colour.BLUE, 11, 11, (0, 10)),
-    (3, 7, Colour.BLUE, 11, 11, (7, 7)),
-    (5, 2, Colour.BLUE, 11, 11, (2, 5)),
-    (0, 0, Colour.RED, 11, 11, (0, 0)),
-    (3, 7, Colour.RED, 11, 11, (3, 7))
-]
-
-# ==========================================
-
-test_rotate_cell_coordinates_clockwise_90_results = [
-    # In the form of (original_x, original_y, colour, row_num, column_num, (new_x, new_y))
-    (0, 0, Colour.BLUE, 11, 11, (10, 0)),
-    (3, 7, Colour.BLUE, 11, 11, (3, 3)),
-    (5, 2, Colour.BLUE, 11, 11, (8, 5)),
-    (0, 0, Colour.RED, 11, 11, (0, 0)),
-    (3, 7, Colour.RED, 11, 11, (3, 7))
-]
-
-# ==========================================
-
 # NOTE: Order matters here because we will be using the same instance of NormalisedBoard
 # In the form of [(normalised_board_red, normalised_board_blue)]
 expected_board_states = []
@@ -137,25 +113,6 @@ test_cell_ids_to_coordinates_results = [
     (torch.tensor([0, 2, 4, 6, 1, 3, 5], dtype=torch.long), 3, 3, torch.tensor(
         [[0, 0], [2, 0], [1, 1], [0, 2], [1, 0], [0, 1], [2, 1]], dtype=torch.long))
 ]
-
-
-@pytest.mark.skip(reason="Method is deprecated")
-@pytest.mark.parametrize("x, y, colour, row_num, column_num, expected_final_coordinates", test_rotate_cell_coordinates_anticlockwise_90_results)
-def test_rotate_cell_coordinates_anticlockwise_90(normalised_board_player_1, x: int, y: int, colour: Colour, row_num: int, column_num: int, expected_final_coordinates: tuple):
-    actual_final_coordinates = normalised_board_player_1.rotate_cell_coordinates_anticlockwise_90(
-        x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
-
-    assert actual_final_coordinates == expected_final_coordinates, f"Expect {expected_final_coordinates} but received: {actual_final_coordinates}"
-
-
-@pytest.mark.skip(reason="Method is deprecated")
-@pytest.mark.parametrize("x, y, colour, row_num, column_num, expected_final_coordinates", test_rotate_cell_coordinates_clockwise_90_results)
-def test_rotate_cell_coordinates_clockwise_90(normalised_board_player_1, x: int, y: int, colour: Colour, row_num: int, column_num: int, expected_final_coordinates: tuple):
-    actual_final_coordinates = normalised_board_player_1.rotate_cell_coordinates_clockwise_90(
-        x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
-
-    assert actual_final_coordinates == expected_final_coordinates, f"Expect {expected_final_coordinates} but received: {actual_final_coordinates}"
-
 
 @pytest.mark.parametrize("x, y, move_colour, expected_new_player_1_colour, expected_new_player_2_colour, expected_new_turn_num, expected_new_board_state", test_update_board_state_results)
 def test_update_board_state(normalised_board_player_1: NormalisedBoard, normalised_board_player_2: NormalisedBoard, x: int, y: int, move_colour: Colour, expected_new_player_1_colour: Colour, expected_new_player_2_colour: Colour, expected_new_turn_num: int, expected_new_board_state: NormalisedBoard):
