@@ -13,13 +13,18 @@ import torch
 
 class NormalisedBoard:
 
-    def __init__(self):
+    def __init__(self, our_colour: Colour):
         # NOTE: To access (x, y), do self.__board[y][x]
-        self.__board = [[0 for j in range(11)] for i in range(11)]
+        self.__board = torch.zeros((11, 11), dtype=torch.int8)
         self.__last_move = None
-        # self.__turn = 0
+        self.__turn = 0
+        self.__our_colour = our_colour
 
-    def update_board_state(self, move: Move, moveColour: Colour, ourColour: Colour, turn: int) -> None:
+        # For optimisation
+        # It is slower to create a PyTorch tensor than setting the value of an existing PyTorch tensor
+        self.__tensor_buffer = torch.tensor([[-10, -10]], dtype=torch.long)
+
+    def update_board_state(self, move: Move, move_colour: Colour) -> None:
         """
         Update the board state by playing the given move
         Docstring for update_board_state
@@ -31,30 +36,53 @@ class NormalisedBoard:
         # Someone should probably check this again? Also maybe more validation?
         # UPDATE: Red always goes first
 
-        if turn == 2 and move.x == -1 and move.y == -1:
+        if move.x == -1 and move.y == -1:
             # Swap move
             # NOTE: We do not check whether the colour of this move matches the colour of the second player -> we only check the turn number
-            # We set 1 here because we only increment self.__turn after we expect to have 1 piece only
-            # assert self.__turn == 1, f"Invalid turn number to do swap move (expect 1): {self.__turn}"
+            # We expect self.__turn == 1 here because we only increment self.__turn after we expect to have 1 piece only
+            assert self.__turn == 1, f"Invalid turn number to do swap move (expect 1): {self.__turn}"
 
             last_move_x = self.__last_move.x
             last_move_y = self.__last_move.y
 
-            # Remove the old RED piece
-            self.__board[last_move_y][last_move_x] = 0
-            self.__board[last_move_x][last_move_y] = 1 if ourColour == moveColour else -1
+            # Find the correct coordinates of the cell to be updated
+            normalised_last_move_x = last_move_x
+            normalised_last_move_y = last_move_y
+
+            if self.__our_colour == Colour.BLUE:
+                # Transformation is needed
+                normalised_last_move_x, normalised_last_move_y = last_move_y, last_move_x
+
+            # Remove the old piece
+            self.__board[normalised_last_move_y][normalised_last_move_x] = 0
+
+            # Determine the new cell value
+            # NOTE: We have used self.__board[x][y] here because the new cell is the reflection of the last_move cell along the diagonal (from top-left to bottom-right)
+            if self.__our_colour == move_colour:
+                self.__board[normalised_last_move_x][normalised_last_move_y] = 1
+            else:
+                self.__board[normalised_last_move_x][normalised_last_move_y] = -1
+
+            # Update self.__our_colour
+            if self.__our_colour == Colour.RED:
+                self.__our_colour = Colour.BLUE
+            elif self.__our_colour == Colour.BLUE:
+                self.__our_colour = Colour.RED
+            else:
+                raise Exception(f"Invalid our_colour: {self.__our_colour}")
         else:
             # Normal move
             assert self.is_valid_move(
-                move=move, colour=moveColour), f"Not a valid move: ({move.x}, {move.y})"
+                move=move), f"Not a valid move: ({move.x}, {move.y})"
 
             normalised_move_x = move.x
             normalised_move_y = move.y
-            if ourColour == Colour.BLUE:
+
+            if self.__our_colour == Colour.BLUE:
                 normalised_move_x = move.y
                 normalised_move_y = move.x
 
-            if moveColour == ourColour:
+            if move_colour == self.__our_colour:
                 self.__board[normalised_move_y][normalised_move_x] = 1
             else:
                 self.__board[normalised_move_y][normalised_move_x] = -1
@@ -62,7 +90,7 @@ class NormalisedBoard:
         self.__last_move = move
         self.__turn += 1
 
-    def get_best_valid_move(self, move_probabilities, turn: int, colour: Colour, row_num=11, column_num=11):
+    def get_best_valid_move(self, move_probabilities: torch.Tensor, row_num=11, column_num=11) -> Move:
         """
         If we are red, don't rotate. If we are blue, rotate. 
 
@@ -72,43 +100,40 @@ class NormalisedBoard:
         :param row_num: Number of rows of the board
         :param column_num: Number of columns of the board
         """
-        # Don't think sorting is an optimisation here
-        max_probability = float("-inf")
-        max_probability_index = -1
+        assert len(move_probabilities) == (
+            row_num * column_num), f"Invalid shape of move_probabilities (expect {row_num * column_num}): {len(move_probabilities)}"
 
-        for move_probability_index in range(len(move_probabilities)):
-            move_probability = move_probabilities[move_probability_index]
+        probaiblities_sorted, cell_ids_sorted = torch.sort(
+            move_probabilities, descending=True)
 
-            if move_probability <= max_probability:
-                # Not the best move
-                continue
+        move_coordinates_sorted = self.cell_id_to_coordinates(
+            cell_ids=cell_ids_sorted,
+            row_num=row_num,
+            column_num=column_num
+        )
 
-            # In the form of [column_index_from_left, row_index_from_top]
-            # Assumed we are red
-            x, y = move_probability_index % column_num, move_probability_index // row_num
-            x, y = self.rotate_cell_coordinates_anticlockwise_90(
-                x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
+        moves_validity = self.is_valid_move_core(
+            move_coordinates=move_coordinates_sorted)
 
-            move = Move(x, y)
+        valid_move_indices = torch.nonzero(moves_validity, as_tuple=True)[0]
 
-            if not self.is_valid_move(move=move, turn=turn, colour=colour):
-                # Not a valid move
-                continue
+        if len(valid_move_indices) == 0:
+            raise ValueError("No valid moves found")
 
-            # Found a better valid move
-            max_probability = move_probability
-            max_probability_index = move_probability_index
+        best_valid_move_index = valid_move_indices[0]
 
-        move_x, move_y = max_probability_index % column_num, max_probability_index // row_num
-        return Move(move_x, move_y)
-    
-    
-    #TODO: GET YOUR HOUSE IN ORDER. Are you rotating, or are you reflecting? It's very easy to just reflect by swapping x and y, what's up with rotating one way or the other.
+        # Get probability of the first valid move
+        best_valid_move_coordinates = move_coordinates_sorted[best_valid_move_index]
+
+        return Move(best_valid_move_coordinates[0], best_valid_move_coordinates[1])
+
     def rotate_cell_coordinates_anticlockwise_90(self, x: int, y: int, colour: Colour, row_num=11, column_num=11) -> tuple:
         """
         For converting normalised board coordinates to coordinates in the real world. 
         If it is blue, we rotate it anticlockwise 90. 
         If it is red, don't rotate. 
+
+        NOTE: Deprecated
         """
         if colour == Colour.RED:
             return (x, y)
@@ -121,6 +146,8 @@ class NormalisedBoard:
         For converting coordinates in the real world to normalised board coordinates
         If it is blue, we rotate it clockwise 90. 
         If it is red, don't rotate. 
+
+        NOTE: Deprecated
         """
         if colour == Colour.RED:
             return (x, y)
@@ -128,7 +155,54 @@ class NormalisedBoard:
             # Rotate clockwise by 90 degree
             return (row_num - y - 1, x)
 
-    def is_valid_move(self, move: Move, colour: Colour, row_num=11, column_num=11) -> bool:
+    def cell_id_to_coordinates(self, cell_ids: torch.Tensor, row_num=11, column_num=11) -> torch.Tensor:
+        """
+        Converts integer move IDs to (x, y) coordinates.
+
+        :param cell_ids: A PyTorch tensor with dtype int64 and shape [N] representing the ids of cells going in the order [0, 0], [0, 1], [0, 2], ..., [0, 10], [1, 0], [1, 1], ...
+        :return: A 2D tensor in the form of [[x_1, y_1], [x_2, y_2], ...]
+        """
+        xs = cell_ids % column_num
+        ys = cell_ids // row_num
+
+        return torch.stack([xs, ys], dim=1)
+
+    def is_valid_move_core(self, move_coordinates: torch.Tensor, row_num=11, column_num=11) -> torch.Tensor:
+        """
+        :param move_coordinates: A 2D tensor in the form of [[move_1_x, move_1_y], [move_2_x, move_2_y], ...]
+        :type move_coordinates: torch.Tensor
+        """
+        xs = move_coordinates[:, 0]
+        ys = move_coordinates[:, 1]
+
+        is_swap_move = (xs == -1) & (ys == -1) & (self.__turn == 1)
+
+        if self.__our_colour == Colour.BLUE:
+            # Need transformation
+            normalised_xs = ys
+            normalised_ys = xs
+        elif self.__our_colour == Colour.RED:
+            # No need transformation
+            normalised_xs = xs
+            normalised_ys = ys
+        else:
+            raise Exception(f"Invalid our_colour: {self.__our_colour}")
+
+        # A tensor of boolean values -> can be used to index another tensor (all values with True-index will be selected)
+        is_out_of_bound = (~is_swap_move) & ((xs < 0) | (
+            xs >= column_num) | (ys < 0) | (ys >= row_num))
+
+        if torch.any(is_out_of_bound):
+            raise ValueError(
+                f"Some move-coordinates are out-of-bound: {move_coordinates[is_out_of_bound]}")
+
+        cells = self.__board[normalised_ys, normalised_xs]
+        is_cells_empty = cells == 0
+
+        # NOTE: Order matter -> must check is_swap_move first so that we do not need to check it again when checking is_cells_empty
+        return is_swap_move | ((~is_out_of_bound) & is_cells_empty)
+
+    def is_valid_move(self, move: Move, row_num=11, column_num=11) -> bool:
         """
         Checks if the move can be made by the given player at the given
         position.
@@ -137,22 +211,16 @@ class NormalisedBoard:
         if not isinstance(move, Move):
             return False
 
-        if type(move) is not type(Move(0, 0)):
-            return False
+        # Update tensor buffer
+        # For optimistaion
+        self.__tensor_buffer[0, 0] = move.x
+        self.__tensor_buffer[0, 1] = move.y
 
-        if (0 <= move.x < column_num) and (0 <= move.y < row_num):
-            normalised_x, normalised_y = self.rotate_cell_coordinates_clockwise_90(
-                move.x, move.y, colour=colour, row_num=row_num, column_num=column_num)
+        move_validity = self.is_valid_move_core(
+            move_coordinates=self.__tensor_buffer, row_num=row_num, column_num=column_num).item()
 
-            # Is the cell occupied already?
-            cell = self.__board[normalised_y][normalised_x]
-
-            return cell == 0
-        elif move.x == -1 and move.y == -1 and self.__turn == 2:
-            # is a swap move?
-            return True
-        else:
-            return False
+        # bool() is used here just in case move_validity is a PyTorch bool type instead of Python native type
+        return bool(move_validity)
 
     @property
     def board(self):
@@ -166,8 +234,16 @@ class NormalisedBoard:
     def turn(self) -> int:
         return self.__turn
 
-    def __eq__(self, value) -> bool:
-        return self.__board == value.board
+    @property
+    def our_colour(self) -> Colour:
+        return self.__our_colour
+
+    @property
+    def tensor_buffer(self) -> torch.Tensor:
+        return self.__tensor_buffer
+
+    def __eq__(self, value: torch.Tensor) -> bool:
+        return torch.equal(self.__board, value.board)
 
     def set_board_state(self, normalised_x: int, normalised_y: int, value: int):
         """
@@ -187,7 +263,7 @@ class NormalisedBoard:
         return new_board
 
     def __str__(self) -> str:
-        board_string = ""
+        board_string = "\n"
 
         for row in self.__board:
             for cell in row:
