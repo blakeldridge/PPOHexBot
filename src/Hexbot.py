@@ -1,7 +1,8 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
+from tensordict.nn import TensorDictModule, TensorDictSequential
+from torchrl.modules import ActorValueOperator
 import time
 
 class ResidualBlock(nn.Module):
@@ -17,9 +18,9 @@ class ResidualBlock(nn.Module):
         out = self.relu(out + x)
         return out
 
-class CNNBot(nn.Module):
+class Common(nn.Module):
     def __init__(self, layers):
-        super(CNNBot, self).__init__()
+        super(Common, self).__init__()
 
         self.stem = nn.Sequential(
             nn.Conv2d(1, 64, 3, padding=1),
@@ -38,18 +39,39 @@ class CNNBot(nn.Module):
             nn.Linear(256, 128),
             nn.ReLU(),
         )
-        
-        # output layer
-        self.policy = nn.Linear(128, 121)
-        self.value = nn.Linear(128, 1)
 
     def forward(self, x):
         x = self.stem(x)
         x = self.res_blocks(x)
         x = torch.flatten(x, start_dim=1)
         x = self.fc(x)
-        return self.policy(x), self.value(x)
+        return x
+
+class Policy(nn.Module):
+    def __init__(self):
+        super(Policy, self).__init__()
+        self.policy = nn.Linear(128, 121)
+
+    def forward(self, x):
+        return self.policy(x)
     
+class Value(nn.Module):
+    def __init__(self):
+        super(Value, self).__init__()
+        self.value = nn.Linear(128, 1)
+
+    def forward(self, x):
+        return self.value(x)
+
+class CNNBot():
+    def __init__(self, layers):
+        common = TensorDictModule(Common(layers), in_keys=["obs"], out_keys=["hidden"])
+        policy_head = TensorDictModule(Policy(), in_keys=["hidden"], out_keys=["action"])
+        value_head = TensorDictModule(Value(), in_keys=["hidden"], out_keys=["value"])
+        self.model = ActorValueOperator(common, policy_head, value_head)
+    
+    def get_model(self):
+        return self.model
 
 if __name__ == "__main__":
 
@@ -71,9 +93,9 @@ if __name__ == "__main__":
     ])
 
     s = time.time()
-    b.eval()
+
     print("----- MODEL OUTPUT -----")
-    print(b(tensor_11x11.reshape(1, 1, 11, 11)))
+    print(b.get_model()(tensor_11x11.reshape(1, 1, 11, 11)))
     print("------------------------")
     e = time.time()
     print(f"Time Taken : {(e - s):.2f} secs")
