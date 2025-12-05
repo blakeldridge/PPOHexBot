@@ -2,6 +2,7 @@ import pytest
 from src.Colour import Colour
 from src.Move import Move
 from src.NormalisedBoard import NormalisedBoard
+import torch
 
 """
 Run command: python -m test.test_NormalisedBoard
@@ -123,6 +124,20 @@ test_update_board_state_results = [
 # TODO: Add unit test for is_valid_move()
 test_is_valid_move_results = []
 
+# ==========================================
+
+test_cell_ids_to_coordinates_results = [
+    # In the form of (cell_ids, row_num, column_num, expected_coordinates)
+    (torch.tensor([0, 1, 2, 3, 4, 5, 6], dtype=torch.long), 11, 11, torch.tensor(
+        [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0]], dtype=torch.long)),
+    (torch.tensor([0, 2, 4, 6, 1, 3, 5], dtype=torch.long), 11, 11, torch.tensor(
+        [[0, 0], [2, 0], [4, 0], [6, 0], [1, 0], [3, 0], [5, 0]], dtype=torch.long)),
+    (torch.tensor([0, 1, 2, 3, 4, 5, 6], dtype=torch.long), 3, 3, torch.tensor(
+        [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2]], dtype=torch.long)),
+    (torch.tensor([0, 2, 4, 6, 1, 3, 5], dtype=torch.long), 3, 3, torch.tensor(
+        [[0, 0], [2, 0], [1, 1], [0, 2], [1, 0], [0, 1], [2, 1]], dtype=torch.long))
+]
+
 
 @pytest.mark.skip(reason="Method is deprecated")
 @pytest.mark.parametrize("x, y, colour, row_num, column_num, expected_final_coordinates", test_rotate_cell_coordinates_anticlockwise_90_results)
@@ -170,6 +185,15 @@ def test_update_board_state(normalised_board_player_1: NormalisedBoard, normalis
         0], f"Expect {expected_new_board_state[0]} but received: {normalised_board_player_1}"
     assert normalised_board_player_2 == expected_new_board_state[
         1], f"Expect {expected_new_board_state[1]} but received: {normalised_board_player_2}"
+
+
+@pytest.mark.parametrize("cell_ids, row_num, column_num, expected_coordinates", test_cell_ids_to_coordinates_results)
+def test_cell_id_to_coordinates(normalised_board_player_1, cell_ids: torch.Tensor, row_num: int, column_num: int, expected_coordinates: torch.Tensor):
+    actual_coordinates = normalised_board_player_1.cell_id_to_coordinates(
+        cell_ids=cell_ids, row_num=row_num, column_num=column_num)
+
+    assert torch.equal(
+        actual_coordinates, expected_coordinates), f"Expect {expected_coordinates} but received: {actual_coordinates}"
 
 
 if __name__ == "__main__":
