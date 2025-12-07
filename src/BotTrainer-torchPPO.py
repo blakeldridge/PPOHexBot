@@ -1,3 +1,4 @@
+from numpy import average
 import torch
 import torch.nn as nn
 from torchrl.envs import EnvBase
@@ -16,8 +17,12 @@ from src.Hexbot import CNNBot
 from src.Colour import Colour
 import random
 from src.agent.naive_agent.native_agent import NaiveAgent
+from src.agent.mcts_agent.mcts_agent import MCTSAgent
+from src.agent.swapper_agent.swapper_agent import SwapperAgent
 
-# TODO CREATE ENVIRONMENT TO MATCH HEXGAME 
+device = torch.accelerator.current_accelerator()
+if device == None:
+    device = "cpu"
 
 class HexEnv(EnvBase):
     def __init__(self, bot_brain):
@@ -25,7 +30,7 @@ class HexEnv(EnvBase):
 
         # Board is a 3×3 grid flattened → 9 cells, each in {-1, 0, 1}
         # 0 = empty, 1 = agent, -1 = opponent
-        self.observation_spec = UnboundedContinuousTensorSpec(shape=(11,11), dtype=torch.float32)
+        self.observation_spec = UnboundedContinuousTensorSpec(shape=(1,11,11), dtype=torch.float32) # Shape of 1,11,11, because we'll be passing boards with only 1 channel (for the CNN)
 
         # Action is index 0–8 (cell to place mark)
         self.action_spec = BoundedTensorSpec(low=0, high=1, shape=(121), dtype=torch.float64)
@@ -47,7 +52,7 @@ class HexEnv(EnvBase):
         pass
 
     def __handle_game_initialisation(self):
-        self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=NaiveAgent(Colour.BLUE))
+        self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=SwapperAgent(Colour.BLUE)) # TODO: Change this so that there's actual randomness.
         if not self.is_p1:
             # We have to play a move from the opponent in this case, which is FUN. 
             self.learning_agent = self.game.player2
@@ -57,7 +62,7 @@ class HexEnv(EnvBase):
             self.game._make_move(move)
             self.player2.normal_board.update_board_state(move, Colour.RED, Colour.BLUE, self.game._turn) # During training, we have to keep on calling the update_board_state for our learning agent after the opponent makes their move.
             #I'm not sure this environment needs to track the board, might just be able to pull it out of this player.
-            self.board = self.player2.normal_board.get_board()
+            self.board = self.player2.normal_board.board # Not sure if we're using this one
         else:
             self.learning_agent = self.game.player1
     
@@ -135,7 +140,8 @@ def policy(td):
     # print("\n\n\n\n\n Debugging")
     
     # td = bot_brain(td)
-    td["observation"] = torch.unsqueeze(td["observation"].to(torch.float32),0)
+    # td["observation"] = torch.unsqueeze(td["observation"].to(torch.float32),0)
+    # Lets see if we actually need to unsqueeze these
     # print(td["observation"])
     td = bot_brain.get_policy_operator()(td)
     # print(td["action"])
@@ -145,11 +151,18 @@ def policy(td):
 
 gamma = 0.99
 lmbda = 0.95
+frames_per_batch = 100
+total_frames = 10_000
+num_epochs =10
+sub_batch_size = 200
+max_grad_norm =1.0
 
 adv = GAE(
     gamma=gamma,
     lmbda=lmbda,
-    value_network=bot_brain.get_value_operator()
+    value_network=bot_brain.get_value_operator(),
+    average_gae=True,
+    device=device
 )
 
 loss_module = ClipPPOLoss( # Need to do the multi-head thing here
@@ -163,27 +176,29 @@ loss_module = ClipPPOLoss( # Need to do the multi-head thing here
 # TODO CREATE COLLECTOR
 env = HexEnv(bot_brain=bot_brain)
 
-collector = SyncDataCollector(
+collector = SyncDataCollector( # I think this should be changed to a MultiSyncDataCollector or MutiaSyncDataCollector later to get multiprocessing for it.
     env,
     policy,
-    frames_per_batch=100,
-    total_frames=40_000,
+    frames_per_batch=frames_per_batch,
+    total_frames=total_frames,
 )
 
 rb = TensorDictReplayBuffer(
-    storage=LazyMemmapStorage(10_000)  # Enough for a few batches
+    storage=LazyMemmapStorage(total_frames)  # Enough for a few batches
 )
 
 # TODO CREATE TRAINING LOOP
 
 optimizer = torch.optim.Adam(bot_brain.parameters(), lr=3e-4)
-for batch in collector:
-    # batch contains obs, action, reward, next_obs, done
 
+# This loop might be wrong, I have one from the torchrl example below it.
+for i, batch in enumerate(collector):
+    # batch contains obs, action, reward, next_obs, done
+    print(i)
     # Compute value estimates for advantage
     with torch.no_grad():
         batch = bot_brain(batch)
-        batch = adv(batch)
+        batch = adv(batch) # For some reason, advantage breaks. I can't step in while debugging, which makes it quite hard to fix.
 
     # Store in replay buffer
     rb.add(batch)
@@ -206,3 +221,32 @@ for batch in collector:
         optimizer.step()
 
     print("Loss:", loss.item())
+
+# for i, tensordict_data in enumerate(collector):
+#     # we now have a batch of data to work with. Let's learn something from it.
+#     for _ in range(num_epochs):
+#         # We'll need an "advantage" signal to make PPO work.
+#         # We re-compute it at each epoch as its value depends on the value
+#         # network which is updated in the inner loop.
+#         adv(tensordict_data)
+#         data_view = tensordict_data.reshape(-1)
+#         rb.extend(data_view.cpu())
+#         for _ in range(frames_per_batch // sub_batch_size):
+#             subdata = rb.sample(sub_batch_size)
+#             loss_vals = loss_module(subdata.to(device))
+#             loss_value = (
+#                 loss_vals["loss_objective"]
+#                 + loss_vals["loss_critic"]
+#                 + loss_vals["loss_entropy"]
+#             )
+
+#             # Optimization: backward, grad clipping and optimization step
+#             loss_value.backward()
+#             # this is not strictly mandatory but it's good practice to keep
+#             # your gradient norm bounded
+#             torch.nn.utils.clip_grad_norm_(loss_module.parameters(), max_grad_norm)
+#             optimizer.step()
+#             optimizer.zero_grad()
+#             print(f"Loss: {loss_value.item()}")
+
+

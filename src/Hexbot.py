@@ -43,7 +43,7 @@ class Common(nn.Module):
     def forward(self, x):
         x = self.stem(x)
         x = self.res_blocks(x)
-        x = torch.flatten(x) # We'll probably need to make this actually pay attention to what layers it flattens.
+        x = torch.flatten(x,start_dim=-3) # I'm going to assume the batch dimension is dimension 0 (but it may not be there), then it's the channel dimension, then the board height, then width
         x = self.fc(x)
         return x
 
