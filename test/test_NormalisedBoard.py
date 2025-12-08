@@ -97,10 +97,6 @@ test_update_board_state_results = [
 ]
 
 # ==========================================
-# TODO: Add unit test for is_valid_move()
-test_is_valid_move_results = []
-
-# ==========================================
 
 test_cell_ids_to_coordinates_results = [
     # In the form of (cell_ids, row_num, column_num, expected_coordinates)
@@ -113,6 +109,20 @@ test_cell_ids_to_coordinates_results = [
     (torch.tensor([0, 2, 4, 6, 1, 3, 5], dtype=torch.long), 3, 3, torch.tensor(
         [[0, 0], [2, 0], [1, 1], [0, 2], [1, 0], [0, 1], [2, 1]], dtype=torch.long))
 ]
+
+# ==========================================
+
+test_is_valid_move_core_results = [
+    # In the form of ([[move_1_x, move_1_y], [move_2_x, move_2_y], ...], [bool_valid_move_1, bool_valid_move_2, ...])
+    (torch.tensor([[-1, -1], [0, 0], [10, 10], [-10, 0], [0, 100]]), 
+     torch.tensor([True, True, True, False, False, False]))
+]
+
+# ==========================================
+# TODO: Add unit test for is_valid_move()
+test_is_valid_move_results = []
+
+# ========================================================
 
 @pytest.mark.parametrize("x, y, move_colour, expected_new_player_1_colour, expected_new_player_2_colour, expected_new_turn_num, expected_new_board_state", test_update_board_state_results)
 def test_update_board_state(normalised_board_player_1: NormalisedBoard, normalised_board_player_2: NormalisedBoard, x: int, y: int, move_colour: Colour, expected_new_player_1_colour: Colour, expected_new_player_2_colour: Colour, expected_new_turn_num: int, expected_new_board_state: NormalisedBoard):
@@ -152,6 +162,11 @@ def test_cell_id_to_coordinates(normalised_board_player_1, cell_ids: torch.Tenso
     assert torch.equal(
         actual_coordinates, expected_coordinates), f"Expect {expected_coordinates} but received: {actual_coordinates}"
 
+@pytest.mark.parametrize("move_coordinates, expected_is_valid_move", test_is_valid_move_core_results)
+def test_is_valid_move_core(normalised_board_player_1, move_coordinates: torch.tensor, expected_is_valid_move: torch.tensor):
+    actual_is_valid_move = normalised_board_player_1.is_valid_move_core(move_coordinates=move_coordinates)
+
+    assert torch.equal(actual_is_valid_move, expected_is_valid_move), f"Expect {expected_is_valid_move} but received: {actual_is_valid_move}"
 
 if __name__ == "__main__":
     pytest.main()
