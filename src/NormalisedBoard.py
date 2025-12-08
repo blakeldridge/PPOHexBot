@@ -100,8 +100,9 @@ class NormalisedBoard:
             - Go in the order [0, 0], [0, 1], [0, 2], ..., [0, 10], [1, 0], [1, 1], ...
             - Note that this is from the perspective of AI
         """
+        # Swap move probability is placed at the end -> need + 1
         assert len(move_probabilities) == (
-            self.__row_num * self.__column_num), f"Invalid shape of move_probabilities (expect {self.__row_num * self.__column_num}): {len(move_probabilities)}"
+            self.__row_num * self.__column_num + 1), f"Invalid shape of move_probabilities (expect {self.__row_num * self.__column_num + 1}): {len(move_probabilities)}"
 
         probaiblities_sorted, cell_ids_sorted = torch.sort(
             move_probabilities, descending=True)
