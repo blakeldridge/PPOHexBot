@@ -177,7 +177,7 @@ test_get_best_valid_move_results = [
     # best_valid_move is assumed to be a non-swap move
     # best_valid_move has the second highest move_probability
     (torch.tensor([
-        0.295, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.2, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
@@ -189,7 +189,7 @@ test_get_best_valid_move_results = [
         0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
-        0.3
+        0.205
     ], dtype=torch.float64), [
         (Move(3, 7), Colour.RED),
         (Move(0, 1), Colour.BLUE)
@@ -198,8 +198,8 @@ test_get_best_valid_move_results = [
     # best_valid_move is assumed to be a non-swap move
     # best_valid_move has the second highest move_probability
     (torch.tensor([
-        0.295, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
-        0.3, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.2, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.205, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
@@ -253,8 +253,12 @@ def test_update_board_state(normalised_board_player_1: NormalisedBoard, normalis
 
 @pytest.mark.parametrize("cell_ids, row_num, column_num, expected_coordinates", test_cell_ids_to_coordinates_results)
 def test_cell_id_to_coordinates(normalised_board_player_temp, cell_ids: torch.Tensor, row_num: int, column_num: int, expected_coordinates: torch.Tensor):
+    # Update board to match new dimension
+    normalised_board_player_temp.row_num = row_num
+    normalised_board_player_temp.column_num = column_num
+
     actual_coordinates = normalised_board_player_temp.cell_id_to_coordinates(
-        cell_ids=cell_ids, row_num=row_num, column_num=column_num)
+        cell_ids=cell_ids)
 
     assert torch.equal(
         actual_coordinates, expected_coordinates), f"Expect {expected_coordinates} but received: {actual_coordinates}"

@@ -106,7 +106,8 @@ class NormalisedBoard:
         probaiblities_sorted, cell_ids_sorted = torch.sort(
             move_probabilities, descending=True)
 
-        move_coordinates_sorted = self.cell_id_to_coordinates(cell_ids=cell_ids_sorted)
+        move_coordinates_sorted = self.cell_id_to_coordinates(
+            cell_ids=cell_ids_sorted)
 
         moves_validity = self.is_valid_move_core(
             move_coordinates=move_coordinates_sorted)
@@ -184,7 +185,8 @@ class NormalisedBoard:
         self.__tensor_buffer[0, 0] = move.x
         self.__tensor_buffer[0, 1] = move.y
 
-        move_validity = self.is_valid_move_core(move_coordinates=self.__tensor_buffer).item()
+        move_validity = self.is_valid_move_core(
+            move_coordinates=self.__tensor_buffer).item()
 
         # bool() is used here just in case move_validity is a PyTorch bool type instead of Python native type
         return bool(move_validity)
@@ -204,14 +206,26 @@ class NormalisedBoard:
     @property
     def tensor_buffer(self) -> torch.Tensor:
         return self.__tensor_buffer
-    
+
     @property
     def row_num(self) -> int:
         return self.__row_num
-    
+
+    @row_num.setter
+    def row_num(self, row_num: int) -> None:
+        self.__row_num = row_num
+
     @property
     def column_num(self) -> int:
         return self.__column_num
+
+    @column_num.setter
+    def column_num(self, column_num: int) -> None:
+        self.__column_num = column_num
+
+    @property
+    def turn(self) -> int:
+        return self.__turn
 
     def __eq__(self, value: torch.Tensor) -> bool:
         return torch.equal(self.__board, value.board)
