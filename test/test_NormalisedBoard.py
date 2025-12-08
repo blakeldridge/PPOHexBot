@@ -121,7 +121,7 @@ test_cell_ids_to_coordinates_results = [
 test_is_valid_move_core_results = [
     # In the form of ([[move_1_x, move_1_y], [move_2_x, move_2_y], ...], [bool_valid_move_1, bool_valid_move_2, ...])
     (torch.tensor([[-1, -1], [0, 0], [10, 10], [-10, 0], [0, 100]]),
-     torch.tensor([True, True, True, False, False, False]))
+     torch.tensor([True, True, True, False, False]))
 ]
 
 # ==========================================

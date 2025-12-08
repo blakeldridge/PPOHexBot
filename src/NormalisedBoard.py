@@ -127,7 +127,8 @@ class NormalisedBoard:
 
     def cell_id_to_coordinates(self, cell_ids: torch.Tensor) -> torch.Tensor:
         """
-        Converts integer move IDs to (x, y) coordinates.
+        Converts integer move IDs to (x, y) coordinates
+        NOTE: Swap move is expected to have cell_id 121, which will be converted to the coordinates (0, 11)
 
         :param cell_ids: A PyTorch tensor with dtype int64 and shape [N] representing the ids of cells going in the order [0, 0], [0, 1], [0, 2], ..., [0, 10], [1, 0], [1, 1], ...
         :return: A 2D tensor in the form of [[x_1, y_1], [x_2, y_2], ...]
@@ -135,17 +136,27 @@ class NormalisedBoard:
         xs = cell_ids % self.__column_num
         ys = cell_ids // self.__row_num
 
+        # Swap move is the last probability in move_probabilities, which is expected to have cell_id = 121, i.e. (0, 11)
+        is_swap_move = (xs == 0) & (ys == 11)
+
+        # Replace the corresponding element in the tensors
+        xs = torch.where(is_swap_move, torch.tensor(-1, device=xs.device), xs)
+        ys = torch.where(is_swap_move, torch.tensor(-1, device=ys.device), ys)
+
         return torch.stack([xs, ys], dim=1)
 
     def is_valid_move_core(self, move_coordinates: torch.Tensor) -> torch.Tensor:
         """
+        NOTE: Will not throw an error if the move coordinates are out-of-bound -> will only return False
+
         :param move_coordinates: A 2D tensor in the form of [[move_1_x, move_1_y], [move_2_x, move_2_y], ...]
         :type move_coordinates: torch.Tensor
         """
         xs = move_coordinates[:, 0]
         ys = move_coordinates[:, 1]
 
-        is_swap_move = (xs == -1) & (ys == -1) & (self.__turn == 1)
+        # NOTE: This is True if the move is a swap move despite the fact that the current turn != 1, i.e. it is an invalid swap move (is_swap_move will still be True)
+        is_swap_move = (xs == -1) & (ys == -1)
 
         if self.__our_colour == Colour.BLUE:
             # Need transformation
@@ -162,15 +173,18 @@ class NormalisedBoard:
         is_out_of_bound = (~is_swap_move) & ((xs < 0) | (
             xs >= self.__column_num) | (ys < 0) | (ys >= self.__row_num))
 
-        if torch.any(~is_swap_move & is_out_of_bound):
-            raise ValueError(
-                f"Some move-coordinates are out-of-bound: {move_coordinates[is_out_of_bound]}")
+        normalised_xs_clamped = torch.clamp(
+            normalised_xs, 0, self.__column_num - 1)
+        normalised_ys_clamped = torch.clamp(
+            normalised_ys, 0, self.__row_num - 1)
 
-        cells = self.__board[normalised_ys, normalised_xs]
+        # NOTE: If the coordinates are out-of-bound, we set the cell value to a non-0 value, e.g. 10, so that there will not be an index error while making sure the logic works
+        cells = torch.where(is_out_of_bound, torch.tensor(
+            10), self.__board[normalised_ys_clamped, normalised_xs_clamped])
         is_cells_empty = cells == 0
 
         # NOTE: Order matter -> must check is_swap_move first so that we do not need to check it again when checking is_cells_empty
-        return is_swap_move | ((~is_out_of_bound) & is_cells_empty)
+        return (is_swap_move & (self.__turn == 1)) | ((~is_out_of_bound) & is_cells_empty)
 
     def is_valid_move(self, move: Move) -> bool:
         """
