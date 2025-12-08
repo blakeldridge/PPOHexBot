@@ -162,7 +162,7 @@ class NormalisedBoard:
         is_out_of_bound = (~is_swap_move) & ((xs < 0) | (
             xs >= self.__column_num) | (ys < 0) | (ys >= self.__row_num))
 
-        if torch.any(is_out_of_bound):
+        if torch.any(~is_swap_move & is_out_of_bound):
             raise ValueError(
                 f"Some move-coordinates are out-of-bound: {move_coordinates[is_out_of_bound]}")
 
