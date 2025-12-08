@@ -113,9 +113,6 @@ class NormalisedBoard:
         moves_validity = self.is_valid_move_core(
             move_coordinates=move_coordinates_sorted)
 
-        print(f"move_coordinates_sorted: {move_coordinates_sorted}")
-        print(f"move_validity: {moves_validity}")
-
         valid_move_indices = torch.nonzero(moves_validity, as_tuple=True)[0]
 
         if len(valid_move_indices) == 0:
