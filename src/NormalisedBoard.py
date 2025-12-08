@@ -164,6 +164,8 @@ class NormalisedBoard:
         """
         xs = cell_ids % column_num
         ys = cell_ids // row_num
+        # xs[column_num*row_num] = -1
+        # ys[column_num*row_num] = -1 # The last element represents a swap move, at index 121 in our case, and this handles that little encoding.
 
         return torch.stack([xs, ys], dim=1)
 
@@ -176,6 +178,7 @@ class NormalisedBoard:
         ys = move_coordinates[:, 1]
 
         is_swap_move = (xs == -1) & (ys == -1) & (self.__turn == 1)
+        # print(is_swap_move)
 
         if self.__our_colour == Colour.BLUE:
             # Need transformation
@@ -185,7 +188,7 @@ class NormalisedBoard:
             # No need transformation
             normalised_xs = xs
             normalised_ys = ys
-        else:
+        else:   
             raise Exception(f"Invalid our_colour: {self.__our_colour}")
 
         # A tensor of boolean values -> can be used to index another tensor (all values with True-index will be selected)

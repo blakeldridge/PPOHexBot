@@ -9,7 +9,10 @@ from torchrl.objectives.ppo import ClipPPOLoss
 from torchrl.objectives.value import GAE
 from torchrl.collectors import SyncDataCollector
 from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, TensorSpec, UnboundedContinuousTensorSpec, BoundedTensorSpec
+from tensordict.nn import InteractionType
+import tensordict
 
+from src.Move import Move
 from src.Game import Game 
 from src.Player import Player
 from src.CNNAgent import CNNAgent
@@ -66,9 +69,9 @@ class HexEnv(EnvBase):
         else:
             self.learning_agent = self.game.player1
     
-    def _reset(self, tensordict):
+    def _reset(self, td):
         #If I have to reset, then the main thing is resetting the board state
-        # No clue what tensordict would be passed into here.
+        # No clue what td would be passed into here.
         self.__handle_game_initialisation()
         our_player, _ = self.__get_player()
         return TensorDict({"observation":our_player.normal_board.board.clone()})
@@ -78,16 +81,33 @@ class HexEnv(EnvBase):
         opp_player = self.game.player2 if self.is_p1 else self.game.player1
         return our_player, opp_player
 
-    def _step(self, tensordict):
-        action = tensordict["action"]
+    def _step(self, td):
+        action = td["action"]
         self.game._turn += 1 # This is how the game class handles things. It just increases the turn before moves are taken.
         # It also increases each player's move number, so they'll count each move that they make, which seems weird with swaps, but it's never used, at least in our implementation.
         our_player, opp_player = self.__get_player()
         # our_player.turn += 1
 
         normal_board = our_player.normal_board
-
-        move = normal_board.get_best_valid_move(action)
+        interaction_type = tensordict.nn.probabilistic.interaction_type()
+        
+        if interaction_type == InteractionType.DETERMINISTIC:
+            move = normal_board.get_best_valid_move(action)
+        else: # This is a load of things to mask out invalid move
+            all_indices = torch.tensor(range(len(action)))
+            move_list = normal_board.cell_id_to_coordinates(all_indices)
+            moves_validity = normal_board.is_valid_move_core(move_list)
+            mask = moves_validity == False
+            normalised_action = action.clone()
+            normalised_action[mask] = -torch.inf
+            sampler = Categorical(logits=normalised_action)
+            chosen_index = sampler.sample()
+            chosen_index = chosen_index.reshape(1,1)
+            coordinates = normal_board.cell_id_to_coordinates(chosen_index)
+            coordinates = torch.squeeze(coordinates)
+            move = Move(coordinates[0], coordinates[1])
+        
+        # print(move)
         normal_board.update_board_state(move, our_player.colour)
         
         # move = our_player.make_move(self.game.turn,self.game.board,self.opp_move,train=True) # Honestly, could probably make opp_move an optional argument as well, it shouldn't do anything here
