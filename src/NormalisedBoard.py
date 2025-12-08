@@ -113,6 +113,9 @@ class NormalisedBoard:
         moves_validity = self.is_valid_move_core(
             move_coordinates=move_coordinates_sorted)
 
+        print(f"move_coordinates_sorted: {move_coordinates_sorted}")
+        print(f"move_validity: {moves_validity}")
+
         valid_move_indices = torch.nonzero(moves_validity, as_tuple=True)[0]
 
         if len(valid_move_indices) == 0:
@@ -178,8 +181,8 @@ class NormalisedBoard:
         normalised_ys_clamped = torch.clamp(
             normalised_ys, 0, self.__row_num - 1)
 
-        # NOTE: If the coordinates are out-of-bound, we set the cell value to a non-0 value, e.g. 10, so that there will not be an index error while making sure the logic works
-        cells = torch.where(is_out_of_bound, torch.tensor(
+        # NOTE: If the coordinates are out-of-bound or it is a swap move, we set the cell value to a non-0 value, e.g. 10, so that there will not be an index error while making sure the logic works
+        cells = torch.where(is_out_of_bound | is_swap_move, torch.tensor(
             10), self.__board[normalised_ys_clamped, normalised_xs_clamped])
         is_cells_empty = cells == 0
 
@@ -241,6 +244,10 @@ class NormalisedBoard:
     @property
     def turn(self) -> int:
         return self.__turn
+
+    @turn.setter
+    def turn(self, turn: int) -> None:
+        self.__turn = turn
 
     def __eq__(self, value: torch.Tensor) -> bool:
         return torch.equal(self.__board, value.board)

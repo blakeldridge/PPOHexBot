@@ -119,9 +119,13 @@ test_cell_ids_to_coordinates_results = [
 # ==========================================
 
 test_is_valid_move_core_results = [
-    # In the form of ([[move_1_x, move_1_y], [move_2_x, move_2_y], ...], [bool_valid_move_1, bool_valid_move_2, ...])
+    # In the form of ([[move_1_x, move_1_y], [move_2_x, move_2_y], ...], current_turn_before_making_the_move, [bool_valid_move_1, bool_valid_move_2, ...])
     (torch.tensor([[-1, -1], [0, 0], [10, 10], [-10, 0], [0, 100]]),
-     torch.tensor([True, True, True, False, False]))
+     1,
+     torch.tensor([True, True, True, False, False])),
+    (torch.tensor([[-1, -1], [0, 0], [10, 10], [-10, 0], [0, 100]]),
+     2,
+     torch.tensor([False, True, True, False, False]))
 ]
 
 # ==========================================
@@ -260,8 +264,10 @@ def test_cell_id_to_coordinates(normalised_board_player_temp, cell_ids: torch.Te
         actual_coordinates, expected_coordinates), f"Expect {expected_coordinates} but received: {actual_coordinates}"
 
 
-@pytest.mark.parametrize("move_coordinates, expected_is_valid_move", test_is_valid_move_core_results)
-def test_is_valid_move_core(normalised_board_player_temp, move_coordinates: torch.tensor, expected_is_valid_move: torch.tensor):
+@pytest.mark.parametrize("move_coordinates, current_turn, expected_is_valid_move", test_is_valid_move_core_results)
+def test_is_valid_move_core(normalised_board_player_temp, move_coordinates: torch.tensor, current_turn: int, expected_is_valid_move: torch.tensor):
+    normalised_board_player_temp.turn = current_turn
+
     actual_is_valid_move = normalised_board_player_temp.is_valid_move_core(
         move_coordinates=move_coordinates)
 
