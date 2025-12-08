@@ -24,11 +24,13 @@ def normalised_board_player_2():
     # Initially, Player 2 is BLUE
     return NormalisedBoard(Colour.BLUE)
 
+
 @pytest.fixture
 def normalised_board_player_temp():
     return NormalisedBoard(Colour.RED)
 
 # ==========================================
+
 
 # NOTE: Order matters here because we will be using the same instance of NormalisedBoard
 # In the form of [(normalised_board_red, normalised_board_blue)]
@@ -118,7 +120,7 @@ test_cell_ids_to_coordinates_results = [
 
 test_is_valid_move_core_results = [
     # In the form of ([[move_1_x, move_1_y], [move_2_x, move_2_y], ...], [bool_valid_move_1, bool_valid_move_2, ...])
-    (torch.tensor([[-1, -1], [0, 0], [10, 10], [-10, 0], [0, 100]]), 
+    (torch.tensor([[-1, -1], [0, 0], [10, 10], [-10, 0], [0, 100]]),
      torch.tensor([True, True, True, False, False, False]))
 ]
 
@@ -129,102 +131,95 @@ test_is_valid_move_results = []
 # ==========================================
 test_get_best_valid_move_results = [
     # In the form of ([move_probability_1, move_probability_2, ...], [(move_made_1, move_colour_1), (move_made_2, move_colour_2)], best_valid_move)
-    """
-    best_valid_move is assumed to be a non-swap move
-    best_valid_move has the highest move_probability
-    """
+    # best_valid_move is assumed to be a non-swap move
+    # best_valid_move has the highest move_probability
     (torch.tensor([
-        0, 0.415, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0, 
-        0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
+        0, 0.415, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0,
+        0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0
     ], dtype=torch.float64), [
-        (Move(3, 7), Colour.RED), 
-        (Move(0, 0), Colour.BLUE), 
-        (Move(2, 1), Colour.RED), 
+        (Move(3, 7), Colour.RED),
+        (Move(0, 0), Colour.BLUE),
+        (Move(2, 1), Colour.RED),
         (Move(10, 0), Colour.BLUE)
-    ], 
-    Move(1, 0)), 
-    """
-    best_valid_move is assumed to be a swap move
-    best_valid_move has the highest move_probability
-    """
+    ],
+        Move(1, 0)),
+    # best_valid_move is assumed to be a swap move
+    # best_valid_move has the highest move_probability
     (torch.tensor([
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0.4
     ], dtype=torch.float64), [
         (Move(3, 7), Colour.RED)
-    ], 
-    Move(-1, -1)), 
-    """
-    best_valid_move is assumed to be a non-swap move
-    best_valid_move has the second highest move_probability
-    """
+    ],
+        Move(-1, -1)),
+    # best_valid_move is assumed to be a non-swap move
+    # best_valid_move has the second highest move_probability
     (torch.tensor([
-        0.295, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
+        0.295, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0.3
     ], dtype=torch.float64), [
-        (Move(3, 7), Colour.RED), 
+        (Move(3, 7), Colour.RED),
         (Move(0, 1), Colour.BLUE)
-    ], 
-    Move(0, 0)), 
-    """
-    best_valid_move is assumed to be a non-swap move
-    best_valid_move has the second highest move_probability
-    """
+    ],
+        Move(0, 0)),
+    # best_valid_move is assumed to be a non-swap move
+    # best_valid_move has the second highest move_probability
     (torch.tensor([
-        0.295, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.3, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
-        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 
+        0.295, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.3, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
         0.005
     ], dtype=torch.float64), [
-        (Move(3, 7), Colour.RED), 
+        (Move(3, 7), Colour.RED),
         (Move(0, 1), Colour.BLUE)
-    ], 
-    Move(0, 0))
+    ],
+        Move(0, 0))
 ]
 
 # ========================================================
+
 
 @pytest.mark.parametrize("x, y, move_colour, expected_new_player_1_colour, expected_new_player_2_colour, expected_new_turn_num, expected_new_board_state", test_update_board_state_results)
 def test_update_board_state(normalised_board_player_1: NormalisedBoard, normalised_board_player_2: NormalisedBoard, x: int, y: int, move_colour: Colour, expected_new_player_1_colour: Colour, expected_new_player_2_colour: Colour, expected_new_turn_num: int, expected_new_board_state: NormalisedBoard):
@@ -264,24 +259,32 @@ def test_cell_id_to_coordinates(normalised_board_player_temp, cell_ids: torch.Te
     assert torch.equal(
         actual_coordinates, expected_coordinates), f"Expect {expected_coordinates} but received: {actual_coordinates}"
 
+
 @pytest.mark.parametrize("move_coordinates, expected_is_valid_move", test_is_valid_move_core_results)
 def test_is_valid_move_core(normalised_board_player_temp, move_coordinates: torch.tensor, expected_is_valid_move: torch.tensor):
-    actual_is_valid_move = normalised_board_player_temp.is_valid_move_core(move_coordinates=move_coordinates)
+    actual_is_valid_move = normalised_board_player_temp.is_valid_move_core(
+        move_coordinates=move_coordinates)
 
-    assert torch.equal(actual_is_valid_move, expected_is_valid_move), f"Expect {expected_is_valid_move} but received: {actual_is_valid_move}"
+    assert torch.equal(actual_is_valid_move,
+                       expected_is_valid_move), f"Expect {expected_is_valid_move} but received: {actual_is_valid_move}"
 
-@pytest.mark.parametrize("move_probabilities, moves_made, expected_best_valid_move")
+
+@pytest.mark.parametrize("move_probabilities, moves_made, expected_best_valid_move", test_get_best_valid_move_results)
 def test_get_best_valid_move(normalised_board_player_temp, move_probabilities: torch.tensor, moves_made: list, expected_best_valid_move: Move):
-    assert torch.sum(move_probabilities, dim=0) == 1, f"Invalid move_probabilities (expect sum of probabilities to be 1): {torch.sum(move_probabilities, dim=0)}"
+    assert torch.sum(move_probabilities,
+                     dim=0) == 1, f"Invalid move_probabilities (expect sum of probabilities to be 1): {torch.sum(move_probabilities, dim=0)}"
 
     # Set up board
     for move_made, move_colour in moves_made:
-        normalised_board_player_temp.update_board_state(move=move_made, move_colour=move_colour)
+        normalised_board_player_temp.update_board_state(
+            move=move_made, move_colour=move_colour)
 
     # Assertion
-    actual_best_valid_move = normalised_board_player_temp.get_best_valid_move(move_probabilities=move_probabilities)
+    actual_best_valid_move = normalised_board_player_temp.get_best_valid_move(
+        move_probabilities=move_probabilities)
 
     assert actual_best_valid_move == expected_best_valid_move, f"Expect {expected_best_valid_move} but received: {actual_best_valid_move}"
+
 
 if __name__ == "__main__":
     pytest.main()
