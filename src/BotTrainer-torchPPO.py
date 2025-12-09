@@ -87,11 +87,12 @@ class HexEnv(EnvBase):
         action = td.get("action")
         if action is None:
             raise RuntimeError("Policy returned no 'action' in step() call.")
-        self.game._turn += 1 # This is how the game class handles things. It just increases the turn before moves are taken.
+         # This is how the game class handles things. It just increases the turn before moves are taken.
         # It also increases each player's move number, so they'll count each move that they make, which seems weird with swaps, but it's never used, at least in our implementation.
         our_player, opp_player = self.__get_player()
         # our_player.turn += 1
 
+        self.game._turn += 1
         normal_board = our_player.normal_board
         interaction_type = tensordict.nn.probabilistic.interaction_type()
         
@@ -111,12 +112,12 @@ class HexEnv(EnvBase):
             coordinates = torch.squeeze(coordinates)
             move = Move(coordinates[0], coordinates[1])
         
-        # print(move)
         normal_board.update_board_state(move, our_player.colour)
         
         # move = our_player.make_move(self.game.turn,self.game.board,self.opp_move,train=True) # Honestly, could probably make opp_move an optional argument as well, it shouldn't do anything here
         if self.game.is_valid_move(move, self.game._turn, self.game._board):
             self.game._make_move(move)
+            self.game.current_player = Colour.opposite(self.game.current_player)
         else:
             raise ValueError("our agent's move was invalid according to the game")
         
@@ -130,12 +131,14 @@ class HexEnv(EnvBase):
                 }, [])
 
         # Opponent move
-        opp_move = opp_player.make_move(self.game.turn,self.game.board,move) # We're not training this one, so it can have its internal state lag behind a little.
+        self.game._turn += 1
+        opp_move = opp_player.make_move(self.game.turn,self.game.board, move) # We're not training this one, so it can have its internal state lag behind a little.
         self.opp_move = opp_move # This tracking might just be unnecessary, we'll see if we find a better way around updating state.
         normal_board.update_board_state(opp_move, opp_player.colour)
 
-        if self.game.is_valid_move(opp_move,self.game._turn, self.game._board):
+        if self.game.is_valid_move(opp_move, self.game.turn, self.game.board):
             self.game._make_move(opp_move)
+            self.game.current_player = Colour.opposite(self.game.current_player)
         else:
             raise ValueError("Opponent agent generated an invalid move.")
         
@@ -155,8 +158,6 @@ class HexEnv(EnvBase):
                 "done": torch.tensor([False]),
             }, [])
 
-
-
 # TODO WRAP BOT INTO CALLABLE POLICY
 bot_brain = CNNBot(4).get_model()
 
@@ -175,8 +176,8 @@ def policy(td):
 
 gamma = 0.99
 lmbda = 0.95
-frames_per_batch = 100
-total_frames = 10_000
+frames_per_batch = 10
+total_frames = 100
 num_epochs =10
 sub_batch_size = 200
 max_grad_norm =1.0
@@ -187,6 +188,7 @@ adv = GAE(
     value_network=bot_brain.get_value_operator(),
     average_gae=True,
     device=device
+    # value_key="state_value"
 )
 
 loss_module = ClipPPOLoss( # Need to do the multi-head thing here

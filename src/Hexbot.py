@@ -98,7 +98,7 @@ class CNNBot():
         # policy_module = TensorDictModule(Policy(), in_keys=["hidden"], out_keys=["probs"])
         # policy_head = ProbabilisticActor(policy_module, in_keys=["probs","observation"], out_keys=["action"],
         #                                  default_interaction_type=InteractionType.RANDOM, distribution_class=CustomCategorical)
-        value_head = TensorDictModule(Value(), in_keys=["hidden"], out_keys=["value"])
+        value_head = TensorDictModule(Value(), in_keys=["hidden"], out_keys=["state_value"])
         self.model = ActorValueOperator(common, policy_head, value_head)
     
     def get_model(self):

@@ -12,6 +12,8 @@ class SwapperAgent(AgentBase):
 
     def __init__(self, colour: Colour):
         super().__init__(colour)
+        self.name = "SWAPPER"
+        self.move_time = 0
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
         # check that you can't swap on turns later than turn 2
