@@ -36,7 +36,7 @@ class HexEnv(EnvBase):
         self.observation_spec = UnboundedContinuousTensorSpec(shape=(1,11,11), dtype=torch.float32) # Shape of 1,11,11, because we'll be passing boards with only 1 channel (for the CNN)
 
         # Action is index 0–8 (cell to place mark)
-        self.action_spec = BoundedTensorSpec(low=0, high=1, shape=(121), dtype=torch.float64)
+        self.action_spec = UnboundedContinuousTensorSpec(shape=(121,), dtype=torch.float32)
 
         self.reward_spec = UnboundedContinuousTensorSpec(shape=(1,))
         self.done_spec = BoundedTensorSpec(low=0, high=1, shape=(1,), dtype=torch.bool)
@@ -74,7 +74,9 @@ class HexEnv(EnvBase):
         # No clue what td would be passed into here.
         self.__handle_game_initialisation()
         our_player, _ = self.__get_player()
-        return TensorDict({"observation":our_player.normal_board.board.clone()})
+        return TensorDict({
+            "observation":our_player.normal_board.board.clone()
+        }, [])
     
     def __get_player(self):
         our_player = self.game.player1 if self.is_p1 else self.game.player2 
@@ -82,7 +84,9 @@ class HexEnv(EnvBase):
         return our_player, opp_player
 
     def _step(self, td):
-        action = td["action"]
+        action = td.get("action")
+        if action is None:
+            raise RuntimeError("Policy returned no 'action' in step() call.")
         self.game._turn += 1 # This is how the game class handles things. It just increases the turn before moves are taken.
         # It also increases each player's move number, so they'll count each move that they make, which seems weird with swaps, but it's never used, at least in our implementation.
         our_player, opp_player = self.__get_player()
@@ -148,7 +152,7 @@ class HexEnv(EnvBase):
             return TensorDict({
                 "observation": our_player.normal_board.board.clone(),
                 "reward": torch.tensor([0.0]),
-                "done": torch.tensor([True]),
+                "done": torch.tensor([False]),
             }, [])
 
 
@@ -218,6 +222,7 @@ for i, batch in enumerate(collector):
     # Compute value estimates for advantage
     with torch.no_grad():
         batch = bot_brain(batch)
+        # next state : done and terminated are true for everything
         batch = adv(batch) # For some reason, advantage breaks. I can't step in while debugging, which makes it quite hard to fix.
 
     # Store in replay buffer
