@@ -5,11 +5,13 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Python Debugger: Current File",
+            "name": "Python Debugger: with argument",
             "type": "debugpy",
             "request": "launch",
-            "program": "${file}",
-            "console": "integratedTerminal"
+            // "program": "${file}",
+            "console": "integratedTerminal",
+            "module": "src.BotTrainer-torchPPO",
+            "justMyCode": false
         }
     ]
 }

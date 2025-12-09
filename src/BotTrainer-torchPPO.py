@@ -8,7 +8,7 @@ from torch.distributions import Categorical
 from torchrl.objectives.ppo import ClipPPOLoss
 from torchrl.objectives.value import GAE
 from torchrl.collectors import SyncDataCollector
-from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, TensorSpec, UnboundedContinuousTensorSpec, BoundedTensorSpec
+from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, Unbounded, Bounded, Composite
 from tensordict.nn import InteractionType
 import tensordict
 
@@ -26,20 +26,22 @@ from src.agent.swapper_agent.swapper_agent import SwapperAgent
 device = torch.accelerator.current_accelerator()
 if device == None:
     device = "cpu"
+print(f"Using device: {device}")
 
 class HexEnv(EnvBase):
     def __init__(self, bot_brain):
         super().__init__()
-
-        # Board is a 3×3 grid flattened → 9 cells, each in {-1, 0, 1}
         # 0 = empty, 1 = agent, -1 = opponent
-        self.observation_spec = UnboundedContinuousTensorSpec(shape=(1,11,11), dtype=torch.float32) # Shape of 1,11,11, because we'll be passing boards with only 1 channel (for the CNN)
-
+        
         # Action is index 0–8 (cell to place mark)
-        self.action_spec = UnboundedContinuousTensorSpec(shape=(121,), dtype=torch.float32)
+        self.num_actions = 121
 
-        self.reward_spec = UnboundedContinuousTensorSpec(shape=(1,))
-        self.done_spec = BoundedTensorSpec(low=0, high=1, shape=(1,), dtype=torch.bool)
+        self.action_spec = Bounded(low=0,high=self.num_actions,shape=(1,), dtype=torch.long) # This should maybe be an int, if it's just giving indices
+        self.observation_spec = Composite(
+            observation = Bounded(low=-1,high=1,shape=(1,11,11), dtype=torch.float32), # Shape of 1,11,11, because we'll be passing boards with only 1 channel (for the CNN)
+            mask = Unbounded(shape=(self.num_actions,),dtype=torch.bool))        
+        self.reward_spec = Unbounded(shape=(1,))
+        self.done_spec = Bounded(low=0, high=1, shape=(1,), dtype=torch.bool)
 
         self.board = None
         self.opp_move = None
@@ -47,9 +49,7 @@ class HexEnv(EnvBase):
         # self.current_player = 1  # agent is always 1
         # I think we need to flip a coin for whether our bot goes first or second. 
         self.is_p1 = True #random.choice([True, False])
-        self.__handle_game_initialisation()
-            
-        check_env_specs(self)
+        # check_env_specs(self) # I can just comment this out, but it's not much better.
 
     def _set_seed(self, seed):
         pass
@@ -68,15 +68,23 @@ class HexEnv(EnvBase):
             self.board = self.player2.normal_board.board # Not sure if we're using this one
         else:
             self.learning_agent = self.game.player1
+            
+        normal_board = self.learning_agent.normal_board
+        self.all_indices = torch.tensor(range(self.num_actions))
+        self.move_list = normal_board.cell_id_to_coordinates(self.all_indices)
     
     def _reset(self, td):
+        print("reset called")
         #If I have to reset, then the main thing is resetting the board state
         # No clue what td would be passed into here.
         self.__handle_game_initialisation()
         our_player, _ = self.__get_player()
+        normal_board = our_player.normal_board
+        moves_validity = normal_board.is_valid_move_core(self.move_list)
         return TensorDict({
-            "observation":our_player.normal_board.board.clone()
-        }, [])
+            "observation": normal_board.board.clone() ,
+            "mask" : moves_validity.clone() 
+        }, []) 
     
     def __get_player(self):
         our_player = self.game.player1 if self.is_p1 else self.game.player2 
@@ -84,7 +92,7 @@ class HexEnv(EnvBase):
         return our_player, opp_player
 
     def _step(self, td):
-        action = td.get("action")
+        action = td["action"]
         if action is None:
             raise RuntimeError("Policy returned no 'action' in step() call.")
          # This is how the game class handles things. It just increases the turn before moves are taken.
@@ -96,21 +104,30 @@ class HexEnv(EnvBase):
         normal_board = our_player.normal_board
         interaction_type = tensordict.nn.probabilistic.interaction_type()
         
-        if interaction_type == InteractionType.DETERMINISTIC:
-            move = normal_board.get_best_valid_move(action)
-        else: # This is a load of things to mask out invalid move
-            all_indices = torch.tensor(range(len(action)))
-            move_list = normal_board.cell_id_to_coordinates(all_indices)
-            moves_validity = normal_board.is_valid_move_core(move_list)
-            mask = moves_validity == False
-            normalised_action = action.clone()
-            normalised_action[mask] = -torch.inf
-            sampler = Categorical(logits=normalised_action)
-            chosen_index = sampler.sample()
-            chosen_index = chosen_index.reshape(1,1)
-            coordinates = normal_board.cell_id_to_coordinates(chosen_index)
-            coordinates = torch.squeeze(coordinates)
-            move = Move(coordinates[0], coordinates[1])
+        # if interaction_type == InteractionType.DETERMINISTIC:
+        #     move = normal_board.get_best_valid_move(action)
+        # else: # This is a load of things to mask out invalid move
+        #     all_indices = torch.tensor(range(len(action)))
+        #     move_list = normal_board.cell_id_to_coordinates(all_indices)
+        #     moves_validity = normal_board.is_valid_move_core(move_list)
+        #     mask = moves_validity == False
+        #     normalised_action = action.clone()
+        #     normalised_action[mask] = -torch.inf
+        #     sampler = Categorical(logits=normalised_action)
+        #     chosen_index = sampler.sample()
+        #     chosen_index = chosen_index.reshape(1,1)
+        #     coordinates = normal_board.cell_id_to_coordinates(chosen_index)
+        #     coordinates = torch.squeeze(coordinates)
+        #     move = Move(coordinates[0], coordinates[1])
+        chosen_index = action
+        # print(chosen_index.item())
+        # print(td['mask'][chosen_index.item()])
+        # print(td['mask'])
+        # TODO: Find out if there's a flaky bug here where it just picks an invalid move, even though the mask says that it's False, so shouldn't pick it.
+        chosen_index = chosen_index.reshape(1,1)
+        coordinates = normal_board.cell_id_to_coordinates(chosen_index)
+        coordinates = torch.squeeze(coordinates)
+        move = Move(coordinates[0], coordinates[1])
         
         normal_board.update_board_state(move, our_player.colour)
         
@@ -122,13 +139,18 @@ class HexEnv(EnvBase):
             raise ValueError("our agent's move was invalid according to the game")
         
         # Check win/draw
+        
+        moves_validity = normal_board.is_valid_move_core(self.move_list)
+        
         won = self.game.board.has_ended(our_player.colour)
         if won:
+            print("We won")
             return TensorDict({
-                    "observation": our_player.normal_board.board.clone(),
+                    "observation": our_player.normal_board.board.clone() ,
+                    "mask": moves_validity.clone() ,
                     "reward": torch.tensor([1.0]),
                     "done": torch.tensor([True]),
-                }, [])
+                }, []) 
 
         # Opponent move
         self.game._turn += 1
@@ -142,75 +164,85 @@ class HexEnv(EnvBase):
         else:
             raise ValueError("Opponent agent generated an invalid move.")
         
-
+        moves_validity = normal_board.is_valid_move_core(self.move_list)
         lost = self.game.board.has_ended(opp_player.colour)
         if lost:
+            print("opponent won")
             return TensorDict({
-                "observation": our_player.normal_board.board.clone(),
-                "reward": torch.tensor([-1.0]),
-                "done": torch.tensor([True]),
-            }, [])
+                "observation": our_player.normal_board.board.clone() ,
+                "mask": moves_validity.clone() ,
+                "reward": torch.tensor([-1.0]) ,
+                "done": torch.tensor([True]) ,
+            }, []) 
 
+        
         else: #Carry on game, we can't draw in Hex
+            # dummy_validity = torch.tensor([False]*self.num_actions,dtype=torch.bool)
+            # dummy_validity[50:121] = True
+            # dummy_validity = dummy_validity & moves_validity
             return TensorDict({
-                "observation": our_player.normal_board.board.clone(),
-                "reward": torch.tensor([0.0]),
-                "done": torch.tensor([False]),
-            }, [])
+                "observation": our_player.normal_board.board.clone() ,
+                "mask": moves_validity.clone() ,
+                "reward": torch.tensor([0.0]) ,
+                "done": torch.tensor([False]) ,
+            }, []) 
 
-# TODO WRAP BOT INTO CALLABLE POLICY
-bot_brain = CNNBot(4).get_model()
+# wrap bot into callable policy
+bot_brain = CNNBot(4).get_model() 
 
-def policy(td):
-    # print("\n\n\n\n\n Debugging")
-    
-    # td = bot_brain(td)
-    # td["observation"] = torch.unsqueeze(td["observation"].to(torch.float32),0)
-    # Lets see if we actually need to unsqueeze these
-    # print(td["observation"])
-    td = bot_brain.get_policy_operator()(td)
-    # print(td["action"])
-    return td
+
+#THIS HAS BEEN REPLACED. I've just put the policy straight in as the actor now, since there was never really any difference
+
 
 # TODO PPO LOSS AND ADVANTAGE
 
 gamma = 0.99
 lmbda = 0.95
-frames_per_batch = 10
-total_frames = 100
+frames_per_batch = 100
+total_frames = 4000
 num_epochs =10
-sub_batch_size = 200
+sub_batch_size = 20
 max_grad_norm =1.0
 
 adv = GAE(
     gamma=gamma,
     lmbda=lmbda,
-    value_network=bot_brain.get_value_operator(),
+    value_network=bot_brain.get_value_operator() ,
     average_gae=True,
-    device=device
+    # device=device
     # value_key="state_value"
 )
 
 loss_module = ClipPPOLoss( # Need to do the multi-head thing here
-    actor=bot_brain.get_policy_operator(),
-    critic=bot_brain.get_value_operator(),
+    actor=bot_brain.get_policy_operator() ,
+    critic=bot_brain.get_value_operator() ,
     critic_coef=0.5,
     entropy_bonus=0.01,
     clip_epsilon=0.2,
+    # device=device
 )
 
 # TODO CREATE COLLECTOR
 env = HexEnv(bot_brain=bot_brain)
 
+
+def policy(td):
+    actor = bot_brain.get_policy_operator()  # This is annoying, but it seems like you have to pass it to the device each time here.
+    td = bot_brain.get_policy_operator()(td) 
+    
+    return td
+
 collector = SyncDataCollector( # I think this should be changed to a MultiSyncDataCollector or MutiaSyncDataCollector later to get multiprocessing for it.
     env,
-    policy,
+    policy=policy,
     frames_per_batch=frames_per_batch,
     total_frames=total_frames,
+    # device=device
 )
+collector
 
 rb = TensorDictReplayBuffer(
-    storage=LazyMemmapStorage(total_frames)  # Enough for a few batches
+    storage=LazyMemmapStorage(total_frames),  # Enough for a few batches
 )
 
 # TODO CREATE TRAINING LOOP
@@ -223,7 +255,7 @@ for i, batch in enumerate(collector):
     print(i)
     # Compute value estimates for advantage
     with torch.no_grad():
-        batch = bot_brain(batch)
+        # batch = bot_brain(batch)
         # next state : done and terminated are true for everything
         batch = adv(batch) # For some reason, advantage breaks. I can't step in while debugging, which makes it quite hard to fix.
 
@@ -231,9 +263,8 @@ for i, batch in enumerate(collector):
     rb.add(batch)
 
     # PPO typically does multiple epochs over same batch
-    for _ in range(4):       # PPO epochs
-        sub_batch = rb.sample(200)   # minibatch size
-
+    for j in range(frames_per_batch // sub_batch_size):       # PPO epochs
+        sub_batch = rb.sample(sub_batch_size)   # minibatch size
         # Compute PPO loss
         loss_td = loss_module(sub_batch)
 
@@ -242,7 +273,8 @@ for i, batch in enumerate(collector):
             + loss_td["loss_critic"]
             + loss_td["loss_entropy"]
         )
-
+        print
+        print(f" sub batch {j+1}: all the losses : \n{loss_td["loss_objective"]=}\n{loss_td["loss_critic"]=}\n{loss_td["loss_entropy"]=}\nOverall Loss: {loss}")
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
