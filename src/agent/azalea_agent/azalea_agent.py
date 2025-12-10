@@ -9,4 +9,7 @@ class AzaleaAgent(AgentBase):
         super().__init__(colour)
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
+        """
+        TODO: Need to handle swap move manually because Azalea does not support swap move
+        """
         pass
