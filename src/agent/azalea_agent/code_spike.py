@@ -6,9 +6,11 @@ Start container in detached mode first
 docker run --rm -dit -v .\data\model:/app/models --name azalea-agent azalea-agent
 """
 
+MODEL_NAME = f"hex11-20180712-3362.policy.pth"
+
 player_first = False
 commands = ["docker", "exec", "-i", "azalea-agent", "python", "-u", "-m",
-            "azalea.play_cli", "models/hex11-20180712-3362.policy.pth"]
+            "azalea.play_cli", f"models/{MODEL_NAME}"]
 if player_first:
     commands.append(f"--first")
 
