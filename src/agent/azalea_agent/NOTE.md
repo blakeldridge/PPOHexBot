@@ -7,9 +7,9 @@
 
 
 ## Command
-- Load docker image
+- Build docker image
     ```sh
-    
+    docker build -t azalea-agent .
     ```
 - Run docker container
     ```sh
