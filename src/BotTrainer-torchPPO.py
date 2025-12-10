@@ -1,4 +1,4 @@
-from numpy import average
+from numpy import average, polyint
 import torch
 import torch.nn as nn
 from torchrl.envs import EnvBase
@@ -9,8 +9,11 @@ from torchrl.objectives.ppo import ClipPPOLoss
 from torchrl.objectives.value import GAE
 from torchrl.collectors import SyncDataCollector
 from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, Unbounded, Bounded, Composite
-from tensordict.nn import InteractionType
+from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
+from torchrl.envs import set_exploration_type, ExplorationType
 import tensordict
+from collections import defaultdict
+from tqdm import tqdm
 
 from src.Move import Move
 from src.Game import Game 
@@ -49,7 +52,7 @@ class HexEnv(EnvBase):
         # self.current_player = 1  # agent is always 1
         # I think we need to flip a coin for whether our bot goes first or second. 
         self.is_p1 = True #random.choice([True, False])
-        # check_env_specs(self) # I can just comment this out, but it's not much better.
+        # check_env_specs(self) # TODO: Comment this out when actually running training. Currently there's a flaky bug in here where our agent makes invalid moves, because it's just a random rollout for this, so it doesn't affect actual running.
 
     def _set_seed(self, seed):
         pass
@@ -84,7 +87,7 @@ class HexEnv(EnvBase):
         return TensorDict({
             "observation": normal_board.board.clone() ,
             "mask" : moves_validity.clone() 
-        }, []) 
+        }, []).to(device)
     
     def __get_player(self):
         our_player = self.game.player1 if self.is_p1 else self.game.player2 
@@ -150,7 +153,7 @@ class HexEnv(EnvBase):
                     "mask": moves_validity.clone() ,
                     "reward": torch.tensor([1.0]),
                     "done": torch.tensor([True]),
-                }, []) 
+                }, []).to(device)
 
         # Opponent move
         self.game._turn += 1
@@ -173,7 +176,7 @@ class HexEnv(EnvBase):
                 "mask": moves_validity.clone() ,
                 "reward": torch.tensor([-1.0]) ,
                 "done": torch.tensor([True]) ,
-            }, []) 
+            }, []).to(device)
 
         
         else: #Carry on game, we can't draw in Hex
@@ -185,127 +188,195 @@ class HexEnv(EnvBase):
                 "mask": moves_validity.clone() ,
                 "reward": torch.tensor([0.0]) ,
                 "done": torch.tensor([False]) ,
-            }, []) 
+            }, []).to(device)
 
 # wrap bot into callable policy
 bot_brain = CNNBot(4).get_model() 
-
-
-#THIS HAS BEEN REPLACED. I've just put the policy straight in as the actor now, since there was never really any difference
+bot_brain.to(device)
+val_net = bot_brain.get_value_operator()
+policy = bot_brain.get_policy_operator()
+print("policy device:", next(policy.parameters()).device)
+print("value net device:", next(val_net.parameters()).device)
 
 
 # TODO PPO LOSS AND ADVANTAGE
 
 gamma = 0.99
 lmbda = 0.95
-frames_per_batch = 100
-total_frames = 4000
-num_epochs =10
-sub_batch_size = 20
+frames_per_batch = 200
+total_frames = 2000
+num_epochs =2
+sub_batch_size = 100
 max_grad_norm =1.0
+learning_rate = 1e-10
 
 adv = GAE(
     gamma=gamma,
     lmbda=lmbda,
-    value_network=bot_brain.get_value_operator() ,
+    value_network=val_net,
     average_gae=True,
-    # device=device
+    device=device
     # value_key="state_value"
 )
 
 loss_module = ClipPPOLoss( # Need to do the multi-head thing here
-    actor=bot_brain.get_policy_operator() ,
-    critic=bot_brain.get_value_operator() ,
+    actor=policy,
+    critic=val_net,
     critic_coef=0.5,
     entropy_bonus=0.01,
     clip_epsilon=0.2,
-    # device=device
+    device=device
 )
 
 # TODO CREATE COLLECTOR
 env = HexEnv(bot_brain=bot_brain)
+env.to(device)
 
+# for name, module in bot_brain.named_modules():
+#     p = next(module.parameters(), None)
+#     device_name = p.device if p != None else "None"
+#     print(name, device_name)
+# print("Val network time")
+# for name, module in val_net.named_modules():
+#     p = next(module.parameters(), None)
+#     device_name = p.device if p != None else "None"
+#     print(name, device_name)
+# print("policy network time")
+# for name, module in policy.named_modules():
+#     p = next(module.parameters(), None)
+#     device_name = p.device if p != None else "None"
+#     print(name, device_name)
 
-def policy(td):
-    actor = bot_brain.get_policy_operator()  # This is annoying, but it seems like you have to pass it to the device each time here.
-    td = bot_brain.get_policy_operator()(td) 
+# def policy_fn(td):
+#     print("policy device again:", next(policy.parameters()).device)
+#     td = policy(td) 
     
-    return td
+#     return td
 
 collector = SyncDataCollector( # I think this should be changed to a MultiSyncDataCollector or MutiaSyncDataCollector later to get multiprocessing for it.
     env,
     policy=policy,
     frames_per_batch=frames_per_batch,
     total_frames=total_frames,
-    # device=device
+    device=device,
+    storing_device=device,
+    policy_device=device,
+    env_device=device
 )
-collector
 
 rb = TensorDictReplayBuffer(
-    storage=LazyMemmapStorage(total_frames),  # Enough for a few batches
+    storage=LazyMemmapStorage(frames_per_batch),  # Enough for a few batches
+    sampler=SamplerWithoutReplacement
 )
 
-# TODO CREATE TRAINING LOOP
+# create training loop
 
-optimizer = torch.optim.Adam(bot_brain.parameters(), lr=3e-4)
+optimizer = torch.optim.Adam(bot_brain.parameters(), lr=learning_rate)
+
 
 # This loop might be wrong, I have one from the torchrl example below it.
-for i, batch in enumerate(collector):
-    # batch contains obs, action, reward, next_obs, done
-    print(i)
-    # Compute value estimates for advantage
-    with torch.no_grad():
-        # batch = bot_brain(batch)
-        # next state : done and terminated are true for everything
-        batch = adv(batch) # For some reason, advantage breaks. I can't step in while debugging, which makes it quite hard to fix.
+# for i, batch in enumerate(collector):
+#     # batch contains obs, action, reward, next_obs, done
+#     print(i)
+#     print(batch.shape)
+#     print(batch.batch_size)
+#     # Compute value estimates for advantage
+#     with torch.no_grad():
+#         # batch = bot_brain(batch)
+#         # next state : done and terminated are true for everything
+#         batch = adv(batch) # For some reason, advantage breaks. I can't step in while debugging, which makes it quite hard to fix.
 
-    # Store in replay buffer
-    rb.add(batch)
+#     # Store in replay buffer
+#     rb.add(batch)
 
-    # PPO typically does multiple epochs over same batch
-    for j in range(frames_per_batch // sub_batch_size):       # PPO epochs
-        sub_batch = rb.sample(sub_batch_size)   # minibatch size
-        # Compute PPO loss
-        loss_td = loss_module(sub_batch)
+#     # PPO typically does multiple epochs over same batch
+#     for j in range(frames_per_batch // sub_batch_size):       # PPO epochs
+#         sub_batch = rb.sample(sub_batch_size)   # minibatch size
+#         print(sub_batch.shape)
+#         print(sub_batch.batch_size)
+#         # Compute PPO loss
+#         loss_td = loss_module(sub_batch)
+#         # RuntimeError('accessing `data` under vmap transform is not allowed')
+#         loss = (
+#             loss_td["loss_objective"]
+#             + loss_td["loss_critic"]
+#             + loss_td["loss_entropy"]
+#         )
+#         print
+#         print(f" sub batch {j+1}: all the losses : \n{loss_td["loss_objective"]=}\n{loss_td["loss_critic"]=}\n{loss_td["loss_entropy"]=}\nOverall Loss: {loss}")
+#         optimizer.zero_grad()
+#         loss.backward()
+#         optimizer.step()
 
-        loss = (
-            loss_td["loss_objective"]
-            + loss_td["loss_critic"]
-            + loss_td["loss_entropy"]
-        )
-        print
-        print(f" sub batch {j+1}: all the losses : \n{loss_td["loss_objective"]=}\n{loss_td["loss_critic"]=}\n{loss_td["loss_entropy"]=}\nOverall Loss: {loss}")
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
+#     print("Loss:", loss.item())
 
-    print("Loss:", loss.item())
+logs = defaultdict(list)
+pbar = tqdm(total=total_frames)
+eval_str = ""
 
-# for i, tensordict_data in enumerate(collector):
-#     # we now have a batch of data to work with. Let's learn something from it.
-#     for _ in range(num_epochs):
-#         # We'll need an "advantage" signal to make PPO work.
-#         # We re-compute it at each epoch as its value depends on the value
-#         # network which is updated in the inner loop.
-#         adv(tensordict_data)
-#         data_view = tensordict_data.reshape(-1)
-#         rb.extend(data_view.cpu())
-#         for _ in range(frames_per_batch // sub_batch_size):
-#             subdata = rb.sample(sub_batch_size)
-#             loss_vals = loss_module(subdata.to(device))
-#             loss_value = (
-#                 loss_vals["loss_objective"]
-#                 + loss_vals["loss_critic"]
-#                 + loss_vals["loss_entropy"]
-#             )
+for i, tensordict_data in enumerate(collector):
+    print("Inside the iteration at least somewhat")
+    # we now have a batch of data to work with. Let's learn something from it.
+    for _ in range(num_epochs):
+        # We'll need an "advantage" signal to make PPO work.
+        # We re-compute it at each epoch as its value depends on the value
+        # network which is updated in the inner loop.
+        tensordict_data = tensordict_data.to(device)
+        adv(tensordict_data)
+        data_view = tensordict_data.reshape(-1)
+        # rb.extend(data_view.cpu())
+        rb.extend(data_view)
+        for k in range(frames_per_batch // sub_batch_size):
+            subdata = rb.sample(sub_batch_size)
+            subdata = subdata.to(device)
+            print(subdata.shape)
+            # loss_vals = loss_module(subdata.to(device))
+            loss_vals = loss_module(subdata)
+            loss_value = (
+                loss_vals["loss_objective"]
+                + loss_vals["loss_critic"]
+                + loss_vals["loss_entropy"]
+            )
+            # 
+            print(f"sub batch {k+1}: all the losses : \n{loss_vals["loss_objective"]=}\n{loss_vals["loss_critic"]=}\n{loss_vals["loss_entropy"]=}\nOverall Loss: {loss_value}")
+            # Optimization: backward, grad clipping and optimization step
+            #TESTING: Seeing if I still get nan's if I literally don't do any gradient update.
+            loss_value.backward()
+            # this is not strictly mandatory but it's good practice to keep
+            # your gradient norm bounded
+            torch.nn.utils.clip_grad_norm_(loss_module.parameters(), max_grad_norm)
+            optimizer.step()
+            optimizer.zero_grad()
+            print(f"Loss: {loss_value.item()}")
 
-#             # Optimization: backward, grad clipping and optimization step
-#             loss_value.backward()
-#             # this is not strictly mandatory but it's good practice to keep
-#             # your gradient norm bounded
-#             torch.nn.utils.clip_grad_norm_(loss_module.parameters(), max_grad_norm)
-#             optimizer.step()
-#             optimizer.zero_grad()
-#             print(f"Loss: {loss_value.item()}")
+    logs["reward"].append(tensordict_data["next", "reward"].mean().item())
+    pbar.update(tensordict_data.numel())
+    cum_reward_str = (
+        f"average reward={logs['reward'][-1]: 4.4f} (init={logs['reward'][0]: 4.4f})"
+    )
+    logs["lr"].append(optimizer.param_groups[0]["lr"])
+    lr_str = f"lr policy: {logs['lr'][-1]: 4.4f}"
+    if i % 10 == 0:
+        # We evaluate the policy once every 10 batches of data.
+        # Evaluation is rather simple: execute the policy without exploration
+        # (take the expected value of the action distribution) for a given
+        # number of steps (1000, which is our ``env`` horizon).
+        # The ``rollout`` method of the ``env`` can take a policy as argument:
+        # it will then execute this policy at each step.
+        with set_exploration_type(ExplorationType.DETERMINISTIC), torch.no_grad():
+            # execute a rollout with the trained policy
+            eval_rollout = env.rollout(1000, policy)
+            logs["eval reward"].append(eval_rollout["next", "reward"].mean().item())
+            logs["eval reward (sum)"].append(
+                eval_rollout["next", "reward"].sum().item()
+            )
+            eval_str = (
+                f"eval cumulative reward: {logs['eval reward (sum)'][-1]: 4.4f} "
+                f"(init: {logs['eval reward (sum)'][0]: 4.4f}), "
+            )
+            del eval_rollout
+    pbar.set_description(", ".join([eval_str, cum_reward_str, lr_str]))
 
+    # We're also using a learning rate scheduler. Like the gradient clipping,
+    # this is a nice-to-have but nothing necessary for PPO to work.
 

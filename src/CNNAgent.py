@@ -9,9 +9,9 @@ import numpy as np
 from tensordict import TensorDict
 
 class CNNAgent(AgentBase):
-    def __init__(self, colour, bot_brain: nn.Module, device: torch.device = torch.device("cpu")):
+    def __init__(self, colour, bot_brain: nn.Module):
         super().__init__(colour)
-        self.bot_brain = bot_brain.to(device)
+        self.bot_brain = bot_brain
         self.normal_board = NormalisedBoard(colour)
         self.name = "Best Hex Bot"
         self.move_time = 0.000001

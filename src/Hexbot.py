@@ -44,7 +44,7 @@ class Common(nn.Module):
             nn.ReLU(),
         )
 
-    def forward(self, x, args):
+    def forward(self, x, args): # This gets called with other arguments at some point.
         is_super_batched = x.ndim == 5
         prev_shape = x.shape
         if is_super_batched:
@@ -121,7 +121,10 @@ class CNNBot():
         return self.model
 
 if __name__ == "__main__":
-
+    device = torch.accelerator.current_accelerator()
+    if device == None:
+        device = "cpu"
+    
     # test cnn bot runs correctly
     b = CNNBot(4)
 
@@ -137,18 +140,25 @@ if __name__ == "__main__":
         [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
         [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
         [ 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.]])
+    tensor_11x11 = tensor_11x11.to(device)
+    mask = tensor_11x11 == 0
+    mask.to(device)
     model = b.get_model()
     model.eval()
     actor = model.get_policy_operator()
     actor.eval()
+    actor.to(device)
+    for p in actor.parameters():
+        print(p.device)
+        print(p)
     tensor_11x11 = torch.unsqueeze(tensor_11x11,0)
-    mask = tensor_11x11 == 0
+    
     mask = torch.flatten(mask)
-    dummy = TensorDict({"observation": tensor_11x11, "mask":mask, "action" : torch.randn([1,])})
-    print(dummy['action'])
+    dummy = TensorDict({"observation": tensor_11x11, "mask":mask})
     result = actor(dummy)
     print(result)
     print(result['action'])
+    print((result['probs'] * mask.int()).argmax())
     
     # print(tensordict.nn.probabilistic.interaction_type())
     with torch.no_grad():
