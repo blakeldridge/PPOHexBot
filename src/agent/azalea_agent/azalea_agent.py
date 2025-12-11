@@ -18,8 +18,10 @@ class AzaleaAgent(AgentBase):
 
         # Constant
         self.MODEL_NAME = f"hex11-20180712-3362.policy.pth"
+        self.RAW_MOVE_PATTERN = r"\b([a-k])(1[0-1]|[1-9])\b"
 
-        self.__is_first_player = False
+        # True means Azalea agent is the first player and the other agent is the second player
+        self.__is_first_player = True
         # NOTE: No -t as we are not typing to the terminal
         self.__commands = ["docker", "exec", "-i", "azalea-agent", "python",
                            "-u", "-m", "azalea.play_cli", f"models/{self.MODEL_NAME}"]
@@ -33,6 +35,9 @@ class AzaleaAgent(AgentBase):
             text=True
         )
 
+        # For swap move
+        self.__first_move = None
+
     @property
     def is_first_player(self) -> bool:
         return self.__is_first_player
@@ -41,10 +46,10 @@ class AzaleaAgent(AgentBase):
     def is_first_player(self, is_first_player: bool) -> None:
         if is_first_player:
             self.__commands = ["docker", "exec", "-i", "azalea-agent", "python",
-                               "-u", "-m", "azalea.play_cli", f"models/{self.MODEL_NAME}", "--first"]
+                               "-u", "-m", "azalea.play_cli", f"models/{self.MODEL_NAME}"]
         else:
             self.__commands = ["docker", "exec", "-i", "azalea-agent", "python",
-                               "-u", "-m", "azalea.play_cli", f"models/{self.MODEL_NAME}"]
+                               "-u", "-m", "azalea.play_cli", f"models/{self.MODEL_NAME}", "--first"]
 
         self.__is_first_player = is_first_player
 
@@ -68,13 +73,16 @@ class AzaleaAgent(AgentBase):
             raw_coordinates) == 2, f"Invalid raw coordinates format (expect in the form of (x, y)): {raw_coordinates}"
         assert isinstance(
             raw_coordinates[0], str), f"Invalid type of raw x-coordinate (expect string): {raw_coordinates[0]} has type {type(raw_coordinates[0])}"
-        assert isinstance(
-            raw_coordinates[1], int), f"Invalid type of raw y-coordinate (expect int): {raw_coordinates[1]} has type {type(raw_coordinates[1])}"
+        try:
+            int(raw_coordinates[1])
+        except Exception as e:
+            raise Exception(
+                f"Cannot convert raw y-coordinate to int (error: {e}): {raw_coordinates[1]}")
 
         BASE_RAW_X = ord("a")
 
         int_x = ord(raw_coordinates[0].lower()) - BASE_RAW_X
-        int_y = raw_coordinates[1] - 1
+        int_y = int(raw_coordinates[1]) - 1
 
         return (int_x, int_y)
 
@@ -111,6 +119,68 @@ class AzaleaAgent(AgentBase):
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
         """
-        TODO: Need to handle swap move manually because Azalea does not support swap move
+        NOTE: Need to handle swap move manually because Azalea does not support swap move
         """
-        pass
+        if not opp_move is None:
+            if opp_move.x == -1 and opp_move.y == -1:
+                # Is a swap move
+                assert turn == 2, f"Invalid turn to apply swap move (expect 2 according to Game.py): {turn}"
+                assert self.__is_first_player, f"Expect Azalea agent to be the first player originally but original value of is_first_player: {self.__is_first_player}"
+
+                # Need to reconstruct the board state as azalea does not support swap move
+                self.is_first_player = False
+
+                # TODO: To be removed
+                print(f"Update command: {self.__commands}")
+
+                # For interacting with container
+                # NOTE: Technically, the original self.__process still still be running in the docker container but I do not know how to kill it
+                # For now, it is fine to leave it cause it's just 1 process
+                self.__process = subprocess.Popen(
+                    self.__commands,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True
+                )
+
+                int_first_move_coordinates = (
+                    self.__first_move.x, self.__first_move.y)
+                raw_first_move_coordinates = AzaleaAgent.to_raw_coordinates(
+                    int_coordinates=int_first_move_coordinates)
+
+                # Need to make a move
+                self.__process.stdin.write(
+                    f"{raw_first_move_coordinates[0]}{raw_first_move_coordinates[1]}\n")
+                self.__process.stdin.flush()
+            else:
+                int_move_coordinates = (opp_move.x, opp_move.y)
+                raw_move_coordinates = AzaleaAgent.to_raw_coordinates(
+                    int_coordinates=int_move_coordinates)
+
+                # Need to make a move
+                self.__process.stdin.write(
+                    f"{raw_move_coordinates[0]}{raw_move_coordinates[1]}\n")
+                self.__process.stdin.flush()
+
+                if turn == 1:
+                    self.__first_move = Move(
+                        raw_move_coordinates[0], raw_move_coordinates[1])
+
+        # Get move from azalea
+        azalea_output = self.__process.stdout.readline()
+
+        azalea_move_raw = re.findall(self.RAW_MOVE_PATTERN, azalea_output)
+
+        assert len(
+            azalea_move_raw) == 1, f"Invalid text to locate azalea_move_raw: {azalea_output}"
+
+        azalea_move_raw_coordinates = azalea_move_raw[0]
+
+        # TODO: To be removed
+        print(f"azalea_move_raw_coordinates: {azalea_move_raw_coordinates}")
+
+        azalea_move_int_coordinates = AzaleaAgent.to_int_coordinates(
+            raw_coordinates=azalea_move_raw_coordinates)
+
+        return Move(azalea_move_int_coordinates[0], azalea_move_int_coordinates[1])
