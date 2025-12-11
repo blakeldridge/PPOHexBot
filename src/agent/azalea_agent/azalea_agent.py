@@ -184,3 +184,18 @@ class AzaleaAgent(AgentBase):
             raw_coordinates=azalea_move_raw_coordinates)
 
         return Move(azalea_move_int_coordinates[0], azalea_move_int_coordinates[1])
+
+
+if __name__ == "__main__":
+    agent = AzaleaAgent(colour=Colour.RED)
+
+    # Red plays first
+    agent_move = agent.make_move(1, None, None)
+
+    print(f"agent_move: {agent_move}")
+
+    my_move = Move(0, 0)
+
+    agent_move = agent.make_move(1, None, my_move)
+
+    print(f"agent_move: {agent_move}")
