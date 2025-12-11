@@ -53,15 +53,15 @@ class AzaleaAgent(AgentBase):
         return self.__commands
 
     @classmethod
-    def to_normalised_coordinates(cls, raw_coordinates: tuple) -> tuple:
+    def to_int_coordinates(cls, raw_coordinates: tuple) -> tuple:
         """
-        Convert coordinates from raw form to normalised form
+        Convert coordinates from raw form to int form (form used by professor)
         Coordinates in the form of (x, y)
         Raw form example: ("e", 7)
-        Normalised form example: (4, 6)
+        int form example: (4, 6)
 
         :param raw_coordinates: The raw form of coordinates, e.g. ("e", 7)
-        :return: The normalised form of coordinates, e.g. (4, 6)
+        :return: The int form of coordinates, e.g. (4, 6)
         """
         # Error checking
         assert len(
