@@ -124,14 +124,11 @@ class AzaleaAgent(AgentBase):
         if not opp_move is None:
             if opp_move.x == -1 and opp_move.y == -1:
                 # Is a swap move
-                assert turn == 2, f"Invalid turn to apply swap move (expect 2 according to Game.py): {turn}"
+                assert turn == 3, f"Invalid turn to apply swap move (expect 3 according to Game.py): {turn}"
                 assert self.__is_first_player, f"Expect Azalea agent to be the first player originally but original value of is_first_player: {self.__is_first_player}"
 
                 # Need to reconstruct the board state as azalea does not support swap move
                 self.is_first_player = False
-
-                # TODO: To be removed
-                print(f"Update command: {self.__commands}")
 
                 # For interacting with container
                 # NOTE: Technically, the original self.__process still still be running in the docker container but I do not know how to kill it
@@ -163,10 +160,6 @@ class AzaleaAgent(AgentBase):
                     f"{raw_move_coordinates[0]}{raw_move_coordinates[1]}\n")
                 self.__process.stdin.flush()
 
-                if turn == 1:
-                    self.__first_move = Move(
-                        raw_move_coordinates[0], raw_move_coordinates[1])
-
         # Get move from azalea
         azalea_output = self.__process.stdout.readline()
 
@@ -177,25 +170,145 @@ class AzaleaAgent(AgentBase):
 
         azalea_move_raw_coordinates = azalea_move_raw[0]
 
-        # TODO: To be removed
-        print(f"azalea_move_raw_coordinates: {azalea_move_raw_coordinates}")
-
         azalea_move_int_coordinates = AzaleaAgent.to_int_coordinates(
             raw_coordinates=azalea_move_raw_coordinates)
+
+        # Azalea agent is player 1
+        if turn == 1:
+            self.__first_move = Move(
+                azalea_move_int_coordinates[0], azalea_move_int_coordinates[1])
 
         return Move(azalea_move_int_coordinates[0], azalea_move_int_coordinates[1])
 
 
-if __name__ == "__main__":
-    agent = AzaleaAgent(colour=Colour.RED)
+"""
+Run command: python -m src.agent.azalea_agent.azalea_agent
+"""
+
+
+def azalea_agent_player_1_with_swap() -> None:
+    print(f"Running azalea_agent_player_1_with_swap() ...")
+
+    azalea_agent = AzaleaAgent(colour=Colour.RED)
+
+    turn = 1
 
     # Red plays first
-    agent_move = agent.make_move(1, None, None)
+    azalea_agent_move = azalea_agent.make_move(turn, None, None)
 
-    print(f"agent_move: {agent_move}")
+    print(f"azalea_agent_move: {azalea_agent_move}")
+
+    turn += 1
+
+    my_move = Move(-1, -1)
+
+    print(f"my_move: {my_move}")
+
+    turn += 1
+
+    azalea_agent_move = azalea_agent.make_move(turn, None, my_move)
+
+    print(f"agent_move: {azalea_agent_move}")
 
     my_move = Move(0, 0)
 
-    agent_move = agent.make_move(1, None, my_move)
+    if azalea_agent_move.x == 0 and azalea_agent_move.y == 0:
+        # Just in case
+        my_move = Move(1, 1)
 
-    print(f"agent_move: {agent_move}")
+    print(f"my_move: {my_move}")
+
+    turn += 1
+
+    azalea_agent_move = azalea_agent.make_move(turn, None, my_move)
+
+    print(f"agent_move: {azalea_agent_move}")
+
+
+def azalea_agent_player_1_without_swap() -> None:
+    print(f"Running azalea_agent_player_1_without_swap() ...")
+
+    azalea_agent = AzaleaAgent(colour=Colour.RED)
+
+    turn = 1
+
+    # Red plays first
+    azalea_agent_move = azalea_agent.make_move(turn, None, None)
+
+    print(f"azalea_agent_move: {azalea_agent_move}")
+
+    turn += 1
+
+    my_move = Move(10, 10)
+
+    print(f"my_move: {my_move}")
+
+    turn += 1
+
+    azalea_agent_move = azalea_agent.make_move(turn, None, my_move)
+
+    print(f"agent_move: {azalea_agent_move}")
+
+    my_move = Move(0, 0)
+
+    if azalea_agent_move.x == 0 and azalea_agent_move.y == 0:
+        # Just in case
+        my_move = Move(1, 1)
+
+    print(f"my_move: {my_move}")
+
+    turn += 1
+
+    azalea_agent_move = azalea_agent.make_move(turn, None, my_move)
+
+    print(f"agent_move: {azalea_agent_move}")
+
+
+def azalea_agent_player_2_without_swap() -> None:
+    """
+    Azalea agent cannot play swap move
+    """
+    print(f"Running azalea_agent_player_2_without_swap() ...")
+
+    azalea_agent = AzaleaAgent(colour=Colour.BLUE)
+
+    turn = 1
+
+    # Red plays first
+    my_move = Move(10, 10)
+
+    print(f"my_move: {my_move}")
+
+    turn += 1
+
+    azalea_agent_move = azalea_agent.make_move(turn, None, my_move)
+
+    print(f"azalea_agent_move: {azalea_agent_move}")
+
+    turn += 1
+
+    azalea_agent_move = azalea_agent.make_move(turn, None, my_move)
+
+    print(f"agent_move: {azalea_agent_move}")
+
+    my_move = Move(0, 0)
+
+    if azalea_agent_move.x == 0 and azalea_agent_move.y == 0:
+        # Just in case
+        my_move = Move(1, 1)
+
+    print(f"my_move: {my_move}")
+
+    turn += 1
+
+    azalea_agent_move = azalea_agent.make_move(turn, None, my_move)
+
+    print(f"agent_move: {azalea_agent_move}")
+
+
+if __name__ == "__main__":
+    # azalea_agent_player_1_with_swap()
+    # azalea_agent_player_1_without_swap()
+    azalea_agent_player_2_without_swap()
+
+    print(f"azalea_agent.py finished running ...")
