@@ -66,50 +66,30 @@ class Policy(nn.Module):
     def __init__(self):
         super(Policy, self).__init__()
         self.policy = nn.Linear(128, 121)
-        self.softmax = nn.Softmax(dim=-1)
+        # self.softmax = nn.Softmax(dim=-1)
+        self.logSigmoid = nn.LogSigmoid()
 
     def forward(self, x):
-        x = torch.sigmoid(self.policy(x))
-        x = self.softmax(x)
-        # logs = torch.log(x)
-        return x # , logs
+        return self.policy(x)
+        
     
 class Value(nn.Module):
     def __init__(self):
         super(Value, self).__init__()
         self.value = nn.Linear(128, 1)
-
+        self.sigmoid = nn.Sigmoid()
     def forward(self, x):
-        return self.value(x)
-
-
-# I can't get this to work right now
-# class CustomCategorical(Categorical):
-#     def __init__(self,probs, observation,turn_num):
-#         #Time to mask out invalid moves
-#         observation = torch.flatten(observation,start_dim=-3)
-#         observation = observation.add(0)
-#         num_non_zero = torch.count_nonzero(observation,dim=-1)
-        
-#         mask = (observation == 0)
-#         normalised_probs = probs * mask.float()
-#         normalised_probs[~mask] = -torch.inf
-#         softmax = nn.Softmax(dim=-1)
-#         normalised_probs = softmax(normalised_probs)
-#         super().__init__(probs=normalised_probs)
-    
-#     @property
-#     def deterministic_sample(self):
-#         return self.probs.argmax(dim=-1)
+        x = self.value(x)
+        return self.sigmoid(x) # Right now, we're assuming that losses sit between -1 and 1, so use sigmoid for it.
 
 
 class CNNBot():
     def __init__(self, layers):
         common = TensorDictModule(Common(layers), in_keys=["observation","mask"], out_keys=["hidden"])
         # policy_head = Actor(Policy(), in_keys=["hidden"] , out_keys=["action","action_log_prob"])
-        policy_module = TensorDictModule(Policy(), in_keys=["hidden"], out_keys=["probs"])
+        policy_module = TensorDictModule(Policy(), in_keys=["hidden"], out_keys=["logits"])
         policy_head = ProbabilisticActor(policy_module, 
-                                         in_keys=["probs","mask"],
+                                         in_keys=["logits","mask"],
                                          out_keys=["action"],
                                          return_log_prob=True,
                                          default_interaction_type=InteractionType.RANDOM,

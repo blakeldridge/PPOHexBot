@@ -43,9 +43,9 @@ class HexEnv(EnvBase):
         self.observation_spec = Composite(
             observation = Bounded(low=-1,high=1,shape=(1,11,11), dtype=torch.float32), # Shape of 1,11,11, because we'll be passing boards with only 1 channel (for the CNN)
             mask = Unbounded(shape=(self.num_actions,),dtype=torch.bool))        
-        self.reward_spec = Unbounded(shape=(1,))
+        self.reward_spec = Bounded(shape=(1,),low=-1,high=1,dtype=torch.float32)
         self.done_spec = Bounded(low=0, high=1, shape=(1,), dtype=torch.bool)
-
+        
         self.board = None
         self.opp_move = None
         self.bot_brain = bot_brain
@@ -201,14 +201,17 @@ print("value net device:", next(val_net.parameters()).device)
 
 # TODO PPO LOSS AND ADVANTAGE
 
-gamma = 0.99
-lmbda = 0.95
-frames_per_batch = 200
-total_frames = 2000
-num_epochs =2
+gamma = 0.99 
+lmbda = 0.95  
+frames_per_batch = 400
+total_frames = frames_per_batch*11 # This should be higher when doing actual training
+num_epochs =1
 sub_batch_size = 100
-max_grad_norm =1.0
-learning_rate = 1e-10
+max_grad_norm =0.5
+learning_rate = 3e-4 
+critic_coeff = 0.1
+entropy_bonus = 0.01
+clip_epsilon = 0.02
 
 adv = GAE(
     gamma=gamma,
@@ -222,9 +225,9 @@ adv = GAE(
 loss_module = ClipPPOLoss( # Need to do the multi-head thing here
     actor=policy,
     critic=val_net,
-    critic_coef=0.5,
-    entropy_bonus=0.01,
-    clip_epsilon=0.2,
+    critic_coeff=critic_coeff,
+    entropy_bonus=entropy_bonus,
+    clip_epsilon=clip_epsilon,
     device=device
 )
 
@@ -232,26 +235,6 @@ loss_module = ClipPPOLoss( # Need to do the multi-head thing here
 env = HexEnv(bot_brain=bot_brain)
 env.to(device)
 
-# for name, module in bot_brain.named_modules():
-#     p = next(module.parameters(), None)
-#     device_name = p.device if p != None else "None"
-#     print(name, device_name)
-# print("Val network time")
-# for name, module in val_net.named_modules():
-#     p = next(module.parameters(), None)
-#     device_name = p.device if p != None else "None"
-#     print(name, device_name)
-# print("policy network time")
-# for name, module in policy.named_modules():
-#     p = next(module.parameters(), None)
-#     device_name = p.device if p != None else "None"
-#     print(name, device_name)
-
-# def policy_fn(td):
-#     print("policy device again:", next(policy.parameters()).device)
-#     td = policy(td) 
-    
-#     return td
 
 collector = SyncDataCollector( # I think this should be changed to a MultiSyncDataCollector or MutiaSyncDataCollector later to get multiprocessing for it.
     env,
@@ -314,6 +297,9 @@ logs = defaultdict(list)
 pbar = tqdm(total=total_frames)
 eval_str = ""
 
+# Enable anomaly detection to find NaN-producing operations
+torch.autograd.set_detect_anomaly(True)
+
 for i, tensordict_data in enumerate(collector):
     print("Inside the iteration at least somewhat")
     # we now have a batch of data to work with. Let's learn something from it.
@@ -323,31 +309,53 @@ for i, tensordict_data in enumerate(collector):
         # network which is updated in the inner loop.
         tensordict_data = tensordict_data.to(device)
         adv(tensordict_data)
+        advantages = tensordict_data.get("advantage")
+        
+        # This scales it to a normalised distrubtion, which might help
+        # if advantages is not None and advantages.numel() > 1:
+        #     advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
+        #     advantages = torch.clamp(advantages, -5.0, 5.0) # If it's 5 stds out, then it's just crazy.
+        #     tensordict_data.set("advantage", advantages)
+        
+        
         data_view = tensordict_data.reshape(-1)
         # rb.extend(data_view.cpu())
         rb.extend(data_view)
         for k in range(frames_per_batch // sub_batch_size):
             subdata = rb.sample(sub_batch_size)
-            subdata = subdata.to(device)
+           
             print(subdata.shape)
-            # loss_vals = loss_module(subdata.to(device))
-            loss_vals = loss_module(subdata)
+  
+            
+            if "action_log_prob" in subdata.keys():
+                subdata.set("action_log_prob", subdata.get("action_log_prob").detach().clone().to(torch.float32))
+            # also detach any stored logits/probs
+            if "probs" in subdata.keys():
+                subdata.set("probs", subdata.get("probs").detach().clone().to(torch.float32))
+            
+            loss_vals = loss_module(subdata.to(device))
+            
+            # DEBUG: Check if loss components are finite BEFORE backward
+            print(f"loss_objective : {loss_vals['loss_objective'].item()}")
+            print(f"loss_critic: {loss_vals['loss_critic'].item()}")
+            print(f"loss_entropy: {loss_vals['loss_entropy'].item()}")
+            
             loss_value = (
                 loss_vals["loss_objective"]
                 + loss_vals["loss_critic"]
                 + loss_vals["loss_entropy"]
             )
-            # 
             print(f"sub batch {k+1}: all the losses : \n{loss_vals["loss_objective"]=}\n{loss_vals["loss_critic"]=}\n{loss_vals["loss_entropy"]=}\nOverall Loss: {loss_value}")
-            # Optimization: backward, grad clipping and optimization step
-            #TESTING: Seeing if I still get nan's if I literally don't do any gradient update.
-            loss_value.backward()
-            # this is not strictly mandatory but it's good practice to keep
-            # your gradient norm bounded
-            torch.nn.utils.clip_grad_norm_(loss_module.parameters(), max_grad_norm)
-            optimizer.step()
+            
             optimizer.zero_grad()
+            loss_value.backward()  
+
+            torch.nn.utils.clip_grad_norm_(bot_brain.parameters(), max_grad_norm)
+            print("Called backwards")
+            optimizer.step() 
+            
             print(f"Loss: {loss_value.item()}")
+            
 
     logs["reward"].append(tensordict_data["next", "reward"].mean().item())
     pbar.update(tensordict_data.numel())
@@ -377,6 +385,39 @@ for i, tensordict_data in enumerate(collector):
             del eval_rollout
     pbar.set_description(", ".join([eval_str, cum_reward_str, lr_str]))
 
-    # We're also using a learning rate scheduler. Like the gradient clipping,
-    # this is a nice-to-have but nothing necessary for PPO to work.
+    #TODO: Consider having a scheduler here, for tuning down the learning rate as we go.
 
+
+
+# tensor_11x11 = torch.tensor([
+#     [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+#     [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+#     [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+#     [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+#     [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+#     [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+#     [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+#     [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+#     [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+#     [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+#     [ 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.]])
+# tensor_11x11 = tensor_11x11
+# mask = tensor_11x11 == 0
+# mask
+# tensor_11x11 = torch.unsqueeze(tensor_11x11,0)
+
+# mask = torch.flatten(mask)
+# actor_dummy = TensorDict({"observation": tensor_11x11, "mask":mask})
+# val_dummy = TensorDict({"observation":tensor_11x11}).to(device)
+# with torch.no_grad():
+#     policy.to("cpu")
+#     val_net.to("cpu")
+#     action = policy(actor_dummy)
+#     print(action)
+#     print(action['action'])
+#     print(action['probs'])
+#     value_est = val_net(val_dummy)
+#     value_est.detach.cpu()
+#     print(value_est)
+# val_net.to(device)
+# policy.to(device)
