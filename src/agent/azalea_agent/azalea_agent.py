@@ -85,6 +85,7 @@ class AzaleaAgent(AgentBase):
         Coordinates in the form of (x, y)
         int form example: (4, 6)
         Raw form example: ("e", 7)
+        NOTE: Do not expect swap move (-1, -1) because Azalea agent does not support swap move
 
         :param int_coordinates: The int form of coordinates, e.g. (4, 6)
         :return: The raw form of coordinates, e.g. ("e", 7)
@@ -94,6 +95,10 @@ class AzaleaAgent(AgentBase):
             int_coordinates) == 2, f"Invalid int coordinates format (expect in the form of (x, y)): {int_coordinates}"
         assert isinstance(
             int_coordinates[0], int), f"Invalid type of int x-coordinate (expect int): {int_coordinates[0]} has type {type(int_coordinates[0])}"
+        assert int_coordinates[0] >= 0 and int_coordinates[
+            0] < 11, f"Invalid int x-coordinate (expect in the range [0, 10]): {int_coordinates[0]}"
+        assert int_coordinates[1] >= 0 and int_coordinates[
+            1] < 11, f"Invalid int y-coordinate (expect in the range [0, 10]): {int_coordinates[1]}"
         assert isinstance(
             int_coordinates[1], int), f"Invalid type of int y-coordinate (expect int): {int_coordinates[1]} has type {type(int_coordinates[1])}"
 
