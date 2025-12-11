@@ -73,10 +73,36 @@ class AzaleaAgent(AgentBase):
 
         BASE_RAW_X = ord("a")
 
-        normalised_x = ord(raw_coordinates[0].lower()) - BASE_RAW_X
-        normalised_y = raw_coordinates[1] - 1
+        int_x = ord(raw_coordinates[0].lower()) - BASE_RAW_X
+        int_y = raw_coordinates[1] - 1
 
-        return (normalised_x, normalised_y)
+        return (int_x, int_y)
+
+    @classmethod
+    def to_raw_coordinates(cls, int_coordinates: tuple) -> tuple:
+        """
+        Convert coordinates from int form (form used by professor) to raw form
+        Coordinates in the form of (x, y)
+        int form example: (4, 6)
+        Raw form example: ("e", 7)
+
+        :param int_coordinates: The int form of coordinates, e.g. (4, 6)
+        :return: The raw form of coordinates, e.g. ("e", 7)
+        """
+        # Error checking
+        assert len(
+            int_coordinates) == 2, f"Invalid int coordinates format (expect in the form of (x, y)): {int_coordinates}"
+        assert isinstance(
+            int_coordinates[0], int), f"Invalid type of int x-coordinate (expect int): {int_coordinates[0]} has type {type(int_coordinates[0])}"
+        assert isinstance(
+            int_coordinates[1], int), f"Invalid type of int y-coordinate (expect int): {int_coordinates[1]} has type {type(int_coordinates[1])}"
+
+        BASE_RAW_X = ord("a")
+
+        raw_x = chr(BASE_RAW_X + int_coordinates[0])
+        raw_y = int_coordinates[1] + 1
+
+        return (raw_x, raw_y)
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
         """
