@@ -93,7 +93,7 @@ class HexEnv(EnvBase):
 
         # Check whether we are player 1 or 2 for this game
         if not self.is_p1:
-            self.game = Game(player1=CNNAgent(Colour.RED, self.bot_brain), player2=CNNAgent(Colour.BLUE, self.bot_brain))
+            self.game = Game(player1=CNNAgent(Colour.RED, self.bot_brain,device), player2=CNNAgent(Colour.BLUE, self.bot_brain,device))
             
             # Play Opponent move first (before _step)
             self.learning_agent = self.game.player2

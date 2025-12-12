@@ -9,7 +9,7 @@ import numpy as np
 from tensordict import TensorDict
 
 class CNNAgent(AgentBase):
-    def __init__(self, colour, bot_brain: nn.Module):
+    def __init__(self, colour, bot_brain: nn.Module,device):
         super().__init__(colour)
         self.bot_brain = bot_brain
         self.normal_board = NormalisedBoard(colour)
@@ -30,7 +30,7 @@ class CNNAgent(AgentBase):
         
         moves_validity = self.normal_board.is_valid_move_core(self.move_list)
         
-        td = TensorDict({"observation": board_tensor, "mask": moves_validity.clone()})
+        td = TensorDict({"observation": board_tensor.clone()to(device), "mask": moves_validity.clone().to(device)})
         # Get move probabilities from the neural network
         self.bot_brain.eval()
         with torch.no_grad():
