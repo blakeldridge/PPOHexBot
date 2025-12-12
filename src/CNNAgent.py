@@ -15,21 +15,33 @@ class CNNAgent(AgentBase):
         self.normal_board = NormalisedBoard(colour)
         self.name = "Best Hex Bot"
         self.move_time = 0.000001
+
+        self.num_actions = 121
+        self.all_indices = torch.tensor(range(self.num_actions))
+        self.move_list = self.normal_board.cell_id_to_coordinates(self.all_indices)
+    
         
-    def make_move(self, turn: int, board: Board, opp_move: Move | None, train=False) -> Move:
+    def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
         """Makes a move based on the current board state."""
         
-        
-        # I'm not sure if we should update its state based on the opponent move. From how it seems to get called in the environment, we might have to get a proper board state before we do this
-        if not train: # In normal play, update the board here. During training, it will be updated before this anyway.
+        if opp_move:
             self.normal_board.update_board_state(opp_move,Colour.RED if self.colour == Colour.BLUE else Colour.BLUE)
         board_tensor = self.normal_board.board.unsqueeze(0) # TODO: Figure out if I need to unsqueeze this. I'm not sure how it does on this.
-        td = TensorDict({"observation": board_tensor})
+        
+        moves_validity = self.normal_board.is_valid_move_core(self.move_list)
+        
+        td = TensorDict({"observation": board_tensor, "mask": moves_validity.clone()})
         # Get move probabilities from the neural network
         self.bot_brain.eval()
         with torch.no_grad():
-            move_probs= self.bot_brain.get_policy_operator()(td)["action"] # Squeeze gets rid of this stupid batch dimension. I'm not sure if it will be there, or nto.
+            chosen_index = self.bot_brain.get_policy_operator()(td)["action"] # Squeeze gets rid of this stupid batch dimension. I'm not sure if it will be there, or nto.
+
+            # TODO: Find out if there's a flaky bug here where it just picks an invalid move, even though the mask says that it's False, so shouldn't pick it.
+            # Agent move
+            chosen_index = chosen_index.reshape(1,1)
+            coordinates = self.normal_board.cell_id_to_coordinates(chosen_index)
+            coordinates = torch.squeeze(coordinates)
+            move = Move(coordinates[0], coordinates[1])
         
-        move = self.normal_board.get_best_valid_move(move_probs)
         self.normal_board.update_board_state(move, self.colour)
         return move

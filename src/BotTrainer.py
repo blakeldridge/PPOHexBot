@@ -95,7 +95,7 @@ class HexEnv(EnvBase):
 
         # Check whether we are player 1 or 2 for this game
         if not self.is_p1:
-            self.game = Game(player1=SwapperAgent(Colour.RED), player2=CNNAgent(Colour.BLUE, self.bot_brain))
+            self.game = Game(player1=CNNAgent(Colour.RED, self.bot_brain), player2=CNNAgent(Colour.BLUE, self.bot_brain))
             
             # Play Opponent move first (before _step)
             self.learning_agent = self.game.player2
@@ -120,7 +120,7 @@ class HexEnv(EnvBase):
             # increment after to stop swap move issue
             self.game._turn += 1
         else:
-            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=SwapperAgent(Colour.BLUE))
+            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=CNNAgent(Colour.BLUE, self.bot_brain))
             self.learning_agent = self.game.player1
             
         normal_board = self.learning_agent.normal_board
@@ -213,12 +213,14 @@ class HexEnv(EnvBase):
         
         chosen_index = action
 
-        # TODO: Find out if there's a flaky bug here where it just picks an invalid move, even though the mask says that it's False, so shouldn't pick it.
-        # Agent move
+        # # TODO: Find out if there's a flaky bug here where it just picks an invalid move, even though the mask says that it's False, so shouldn't pick it.
+        # # Agent move
         chosen_index = chosen_index.reshape(1,1)
         coordinates = normal_board.cell_id_to_coordinates(chosen_index)
         coordinates = torch.squeeze(coordinates)
         move = Move(coordinates[0], coordinates[1])
+
+        # move = our_player.make_move(self.game.turn, self.game.board, self.opp_move)
         
         # Keep internal board state updated
         normal_board.update_board_state(move, our_player.colour)
