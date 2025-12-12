@@ -420,7 +420,7 @@ for i, tensordict_data in enumerate(collector):
                 + loss_vals["loss_entropy"]
             )
 
-            # print(f"sub batch {k+1}: all the losses : \n{loss_vals["loss_objective"]=}\n{loss_vals["loss_critic"]=}\n{loss_vals["loss_entropy"]=}\nOverall Loss: {loss_value}")
+            print(f"sub batch {k+1}: all the losses : \n{loss_vals['loss_objective']=}\n{loss_vals['loss_critic']=}\n{loss_vals['loss_entropy']=}\nOverall Loss: {loss_value}")
             
             optimizer.zero_grad()
             loss_value.backward()  
