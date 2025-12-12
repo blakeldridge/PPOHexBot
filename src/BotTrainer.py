@@ -24,9 +24,7 @@ import argparse
 # Opponent Imports
 from src.agent.swapper_agent.swapper_agent import SwapperAgent
 
-device = torch.accelerator.current_accelerator()
-if device == None:
-    device = "cpu"
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"Using device: {device}")
 
 class HexEnv(EnvBase):
@@ -470,7 +468,7 @@ for i, tensordict_data in enumerate(collector):
                 + loss_vals["loss_entropy"]
             )
 
-            # print(f"sub batch {k+1}: all the losses : \n{loss_vals["loss_objective"]=}\n{loss_vals["loss_critic"]=}\n{loss_vals["loss_entropy"]=}\nOverall Loss: {loss_value}")
+            print(f"sub batch {k+1}: all the losses : \n{loss_vals['loss_objective']=}\n{loss_vals['loss_critic']=}\n{loss_vals['loss_entropy']=}\nOverall Loss: {loss_value}")
             
             optimizer.zero_grad()
             loss_value.backward()  
