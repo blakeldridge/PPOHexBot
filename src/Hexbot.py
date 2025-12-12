@@ -1,67 +1,175 @@
+from tensordict import TensorDict
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
+import tensordict
+from tensordict.nn import TensorDictModule, TensorDictSequential, InteractionType
+from torchrl.modules import ActorValueOperator, ValueOperator, Actor, ProbabilisticActor, MaskedCategorical
+from torch.distributions import Categorical
+from torchrl.envs.utils import ExplorationType, set_exploration_type
 import time
 
-class CNNBot(nn.Module):
-    def __init__(self):
-        super(CNNBot, self).__init__()
+class ResidualBlock(nn.Module):
+    def __init__(self, channels):
+        super(ResidualBlock, self).__init__()
+        self.conv1 = nn.Conv2d(channels, channels, 3, padding=1)
+        self.conv2 = nn.Conv2d(channels, channels, 3, padding=1)
+        self.relu = nn.ReLU()
+    
+    def forward(self, x):
+        out = self.relu(self.conv1(x))
+        out = self.conv2(out)
+        out = self.relu(out + x)
+        return out
 
-        # convulational layer
-        self.conv1 = nn.Conv2d(1, 32, 5, padding=2)
-        self.pool = nn.MaxPool2d(2, 2)
-        self.conv2 = nn.Conv2d(32, 64, 5, padding=2)
+class Common(nn.Module):
+    def __init__(self, layers):
+        super(Common, self).__init__()
+
+        self.stem = nn.Sequential(
+            nn.Conv2d(1, 64, 3, padding=1),
+            nn.ReLU()
+        )
+
+        # residual layer
+        self.res_blocks = nn.Sequential(
+            *[ResidualBlock(64) for _ in range(layers)]
+        )
 
         # fully connected layer
         self.fc = nn.Sequential(
-            nn.Linear(64 * 2 * 2, 128),
-            nn.ReLU(),
-            nn.Linear(128, 256),
-            nn.ReLU(),
-            nn.Linear(256, 256),
+            nn.Linear(64 * 11 * 11, 256),
             nn.ReLU(),
             nn.Linear(256, 128),
             nn.ReLU(),
         )
+
+    def forward(self, x, args): # This gets called with other arguments at some point.
+        is_super_batched = x.ndim == 5
+        prev_shape = x.shape
+        if is_super_batched:
+            x = torch.flatten(x,start_dim=0,end_dim=1)
+        # x = torch.flatten(x,start_dim=-5,end_dim=-4) # Let's see if this throws an error when there aren't that many.
+        x = self.stem(x)
         
-        # output layer
-        self.move_predict = nn.Linear(128, 121)
-        self.eval_predict = nn.Linear(128, 1)
+        x = self.res_blocks(x)
+        x = torch.flatten(x,start_dim=-3) # I'm going to assume the batch dimension is dimension 0 (but it may not be there), then it's the channel dimension, then the board height, then width
+        # Now that I've actually gotten into the training loop, I've seen that when it does sub_batches, the input size is (sub_batch_size, frames_per_batch,1(for the channels),11,11)
+        # So I need to go flatten that down
+        x = self.fc(x)
+        # x = torch.reshape(x,(*prev_shape,128))
+        if is_super_batched:
+            x = torch.reshape(x,(prev_shape[0],prev_shape[1],-1)) # The -1 just fills in the rest, which should be the dimension of the last Linear layer
+        return x
+
+class Policy(nn.Module):
+    def __init__(self):
+        super(Policy, self).__init__()
+        self.policy = nn.Linear(128, 121)
+        # self.softmax = nn.Softmax(dim=-1)
+        self.logSigmoid = nn.LogSigmoid()
 
     def forward(self, x):
-        x = self.pool(F.relu(self.conv1(x)))
-        x = self.pool(F.relu(self.conv2(x)))
-        x = torch.flatten(x)
-        x = self.fc(x)
-        move = self.move_predict(x)
-        eval = self.eval_predict(x)
-        return (move, eval)
+        return self.policy(x)
+        
     
+class Value(nn.Module):
+    def __init__(self):
+        super(Value, self).__init__()
+        self.value = nn.Linear(128, 1)
+        self.sigmoid = nn.Sigmoid()
+    def forward(self, x):
+        x = self.value(x)
+        return self.sigmoid(x) # Right now, we're assuming that losses sit between -1 and 1, so use sigmoid for it.
+
+
+class CNNBot():
+    def __init__(self, layers):
+        common = TensorDictModule(Common(layers), in_keys=["observation","mask"], out_keys=["hidden"])
+        # policy_head = Actor(Policy(), in_keys=["hidden"] , out_keys=["action","action_log_prob"])
+        policy_module = TensorDictModule(Policy(), in_keys=["hidden"], out_keys=["logits"])
+        policy_head = ProbabilisticActor(policy_module, 
+                                         in_keys=["logits","mask"],
+                                         out_keys=["action"],
+                                         return_log_prob=True,
+                                         default_interaction_type=InteractionType.RANDOM,
+                                         distribution_class=MaskedCategorical)
+        value_head = ValueOperator(Value(), in_keys=["hidden"])
+        self.model = ActorValueOperator(common, policy_head, value_head)
+    
+    def get_model(self):
+        return self.model
 
 if __name__ == "__main__":
-
+    device = torch.accelerator.current_accelerator()
+    if device == None:
+        device = "cpu"
+    
     # test cnn bot runs correctly
-    b = CNNBot()
+    b = CNNBot(4)
 
     tensor_11x11 = torch.tensor([
-        [0.384, 0.912, 0.157, 0.623, 0.471, 0.802, 0.295, 0.118, 0.640, 0.529, 0.777],
-        [0.944, 0.036, 0.285, 0.701, 0.850, 0.214, 0.569, 0.991, 0.452, 0.303, 0.667],
-        [0.128, 0.483, 0.730, 0.359, 0.914, 0.266, 0.051, 0.790, 0.600, 0.845, 0.408],
-        [0.271, 0.555, 0.917, 0.443, 0.722, 0.008, 0.633, 0.384, 0.975, 0.515, 0.142],
-        [0.507, 0.699, 0.320, 0.934, 0.186, 0.764, 0.431, 0.208, 0.861, 0.296, 0.049],
-        [0.640, 0.414, 0.758, 0.502, 0.007, 0.841, 0.318, 0.953, 0.229, 0.773, 0.564],
-        [0.095, 0.621, 0.887, 0.271, 0.460, 0.349, 0.909, 0.572, 0.112, 0.396, 0.718],
-        [0.830, 0.225, 0.672, 0.145, 0.998, 0.584, 0.353, 0.939, 0.464, 0.690, 0.374],
-        [0.218, 0.792, 0.302, 0.574, 0.406, 0.871, 0.639, 0.099, 0.523, 0.956, 0.288],
-        [0.457, 0.347, 0.889, 0.264, 0.905, 0.682, 0.374, 0.551, 0.017, 0.808, 0.623],
-        [0.732, 0.165, 0.941, 0.309, 0.778, 0.497, 0.590, 0.416, 0.843, 0.256, 0.987]
-    ])
+        [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+        [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+        [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+        [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+        [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+        [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+        [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+        [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+        [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+        [ 1., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.],
+        [ 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.]])
+    tensor_11x11 = tensor_11x11.to(device)
+    mask = tensor_11x11 == 0
+    mask.to(device)
+    model = b.get_model()
+    model.eval()
+    actor = model.get_policy_operator()
+    actor.eval()
+    actor.to(device)
+    for p in actor.parameters():
+        print(p.device)
+        print(p)
+    tensor_11x11 = torch.unsqueeze(tensor_11x11,0)
+    
+    mask = torch.flatten(mask)
+    dummy = TensorDict({"observation": tensor_11x11, "mask":mask})
+    result = actor(dummy)
+    print(result)
+    print(result['action'])
+    print((result['probs'] * mask.int()).argmax())
+    
+    # print(tensordict.nn.probabilistic.interaction_type())
+    with torch.no_grad():
+        # result = actor(dummy)
+        with set_exploration_type(ExplorationType.DETERMINISTIC):
+            print(tensordict.nn.probabilistic.interaction_type())
+            print(type(tensordict.nn.probabilistic.interaction_type()))
+            print(tensordict.nn.probabilistic.interaction_type() == InteractionType.DETERMINISTIC)
+            for i in range(10):
+                result = actor(dummy)
+                print(result['action'])
+                num = result['action'].item()
+                row = num // 11
+                col = num % 11
+                if tensor_11x11[0,row, col].item() != 0:
+                    print("The masking didn't work")
+            print(result['probs'])
+            
+            print("\n")
+    
+        print("\n\n")
+        for i in range(10):
+                print(actor(dummy)['action'])
+    # This shows how you get a different action out every time you run the model, if it's exploring non-deterministically
+    # Action is a single item though, which does not work in our case, since we need to mask out invalid moves. 
+    # Meaning, I'll probably have to ignore that action, take a separate categorical sample from the model after masking out invalid probs, and use that instead.
 
-    s = time.time()
-    b.eval()
-    print("----- MODEL OUTPUT -----")
-    print(b(tensor_11x11.reshape(1, 1, 11, 11)))
-    print("------------------------")
-    e = time.time()
-    print(f"Time Taken : {(e - s):.2f} secs")
+    # s = time.time()
+
+    # print("----- MODEL OUTPUT -----")
+    # print(b.get_model()(tensor_11x11.reshape(1, 1, 11, 11)))
+    # print("------------------------")
+    # e = time.time()
+    # print(f"Time Taken : {(e - s):.2f} secs")

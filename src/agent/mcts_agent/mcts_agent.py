@@ -11,7 +11,7 @@ class MCTSAgent(AgentBase):
         super().__init__(colour)
 
         self.agent_process = subprocess.Popen(
-            ["./src/agent/MCTSAgent/mcts-hex"],
+            ["./src/agent/mcts_agent/mcts-hex"],
             stdout=subprocess.PIPE,
             stdin=subprocess.PIPE,
             stderr=subprocess.PIPE,
