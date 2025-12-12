@@ -166,7 +166,7 @@ class NormalisedBoard:
             # No need transformation
             normalised_xs = xs
             normalised_ys = ys
-        else:
+        else:   
             raise Exception(f"Invalid our_colour: {self.__our_colour}")
 
         # A tensor of boolean values -> can be used to index another tensor (all values with True-index will be selected)
@@ -206,9 +206,12 @@ class NormalisedBoard:
         # bool() is used here just in case move_validity is a PyTorch bool type instead of Python native type
         return bool(move_validity)
 
+
+    """returns the board as a tensor of shape (1,11,11). The leading 1 is unsqueezed, for the sake of being an input channel, when passing into the CNN
+        """
     @property
     def board(self):
-        return self.__board
+        return self.__board.unsqueeze(0) # Need to unsqueeze it once for number of channels. There's only 1 channel though, so 
 
     @property
     def last_move(self) -> Move:
