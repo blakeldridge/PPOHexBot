@@ -92,10 +92,17 @@ class HexEnv(EnvBase):
             :raises ValueError:
                 If the opponent agent generates an invalid move.
         """
+        # Set up previous checkpoint for opponent bot brain (when self-playing)
+        if len(checkpoint_paths) <= 1:
+            opp_brain = self.bot_brain
+        else:
+            opp_model_path = random.choice(checkpoint_paths[-10:-1])
+            opp_brain = CNNBot(4, opp_model_path).get_model()
+            # print(f"Playing against : {opp_model_path}")
 
         # Check whether we are player 1 or 2 for this game
         if not self.is_p1:
-            self.game = Game(player1=CNNAgent(Colour.RED, self.bot_brain), player2=CNNAgent(Colour.BLUE, self.bot_brain))
+            self.game = Game(player1=CNNAgent(Colour.RED, opp_brain), player2=CNNAgent(Colour.BLUE, self.bot_brain))
             
             # Play Opponent move first (before _step)
             self.learning_agent = self.game.player2
@@ -120,7 +127,7 @@ class HexEnv(EnvBase):
             # increment after to stop swap move issue
             self.game._turn += 1
         else:
-            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=CNNAgent(Colour.BLUE, self.bot_brain))
+            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=CNNAgent(Colour.BLUE, opp_brain))
             self.learning_agent = self.game.player1
             
         normal_board = self.learning_agent.normal_board
@@ -313,6 +320,8 @@ policy = bot_brain.get_policy_operator()
 weights_dir =  os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"../data/hex_bot"))
 os.makedirs(weights_dir, exist_ok=True)
 
+checkpoint_paths = sorted([os.path.join(weights_dir, f) for f in os.listdir(weights_dir)])
+
 wins = 0
 losses = 0
 
@@ -451,6 +460,7 @@ for i, tensordict_data in enumerate(collector):
         wins = 0
         losses = 0
         checkpoint_time = time.time()
+        checkpoint_paths = sorted([os.path.join(weights_dir, f) for f in os.listdir(weights_dir)])
         # We evaluate the policy once every 10 batches of data.
         # Evaluation is rather simple: execute the policy without exploration
         # (take the expected value of the action distribution) for a given
