@@ -102,7 +102,7 @@ class HexEnv(EnvBase):
 
         # Check whether we are player 1 or 2 for this game
         if not self.is_p1:
-            self.game = Game(player1=CNNAgent(Colour.RED, opp_brain), player2=CNNAgent(Colour.BLUE, self.bot_brain))
+            self.game = Game(player1=CNNAgent(Colour.RED, opp_brain, device), player2=CNNAgent(Colour.BLUE, self.bot_brain, device))
             
             # Play Opponent move first (before _step)
             self.learning_agent = self.game.player2
@@ -127,7 +127,7 @@ class HexEnv(EnvBase):
             # increment after to stop swap move issue
             self.game._turn += 1
         else:
-            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=CNNAgent(Colour.BLUE, opp_brain))
+            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain, device), player2=CNNAgent(Colour.BLUE, opp_brain, device))
             self.learning_agent = self.game.player1
             
         normal_board = self.learning_agent.normal_board
