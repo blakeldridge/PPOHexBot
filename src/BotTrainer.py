@@ -17,6 +17,9 @@ from src.CNNAgent import CNNAgent
 from src.Hexbot import CNNBot
 from src.Colour import Colour
 import random
+import os
+import time
+import argparse
 
 # Opponent Imports
 from src.agent.swapper_agent.swapper_agent import SwapperAgent
@@ -196,6 +199,7 @@ class HexEnv(EnvBase):
             :raises ValueError:
                 If either agent attempts an invalid move.
         """
+        global wins, losses
         # Extract move taken by our policy
         action = td["action"]
         if action is None:
@@ -232,6 +236,7 @@ class HexEnv(EnvBase):
         # Check win/draw
         won = self.game.board.has_ended(our_player.colour)
         if won:
+            wins += 1
             return TensorDict({
                     "observation": our_player.normal_board.board.clone() ,
                     "mask": moves_validity.clone(),
@@ -259,6 +264,7 @@ class HexEnv(EnvBase):
 
         # Check for opponent win/draw
         if lost:
+            losses += 1
             return TensorDict({
                 "observation": our_player.normal_board.board.clone() ,
                 "mask": moves_validity.clone() ,
@@ -275,11 +281,38 @@ class HexEnv(EnvBase):
                 "done": torch.tensor([False]) ,
             }, []).to(device)
 
+
+# Argument parser to get checkpoint paths
+parser = argparse.ArgumentParser(
+    description="Train or evaluate the Hex AI model."
+)
+
+parser.add_argument(
+    "--modelPath",
+    type=str,
+    required=False,
+    help="Path to saved model"
+)
+
+args = parser.parse_args()
+
 # Wrap bot into callable policy
-bot_brain = CNNBot(4).get_model() 
+bot_brain = CNNBot(4, args.modelPath).get_model() 
 bot_brain.to(device)
+
+if args.modelPath:
+    current_checkpoint = int(args.modelPath.split("_")[-1][:-4])
+else:
+    current_checkpoint = 0
+
 val_net = bot_brain.get_value_operator()
 policy = bot_brain.get_policy_operator()
+
+weights_dir =  os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"../data/hex_bot"))
+os.makedirs(weights_dir, exist_ok=True)
+
+wins = 0
+losses = 0
 
 # Sanity Check
 print("policy device:", next(policy.parameters()).device)
@@ -289,8 +322,9 @@ print("value net device:", next(val_net.parameters()).device)
 gamma = 0.99 
 lmbda = 0.95  
 frames_per_batch = 400
-total_frames = frames_per_batch*11
-num_epochs =1
+num_batches = 20
+total_frames = frames_per_batch * num_batches
+num_epochs=3
 sub_batch_size = 100
 max_grad_norm =0.5
 learning_rate = 3e-4 
@@ -348,6 +382,8 @@ eval_str = ""
 # Enable anomaly detection to find NaN-producing operations
 torch.autograd.set_detect_anomaly(True)
 
+checkpoint_time = time.time()
+
 for i, tensordict_data in enumerate(collector):
     for _ in range(num_epochs):
         # Compute advantage at each epoch
@@ -382,7 +418,7 @@ for i, tensordict_data in enumerate(collector):
                 + loss_vals["loss_entropy"]
             )
 
-            print(f"sub batch {k+1}: all the losses : \n{loss_vals["loss_objective"]=}\n{loss_vals["loss_critic"]=}\n{loss_vals["loss_entropy"]=}\nOverall Loss: {loss_value}")
+            # print(f"sub batch {k+1}: all the losses : \n{loss_vals["loss_objective"]=}\n{loss_vals["loss_critic"]=}\n{loss_vals["loss_entropy"]=}\nOverall Loss: {loss_value}")
             
             optimizer.zero_grad()
             loss_value.backward()  
@@ -397,7 +433,22 @@ for i, tensordict_data in enumerate(collector):
     )
     logs["lr"].append(optimizer.param_groups[0]["lr"])
     lr_str = f"lr policy: {logs['lr'][-1]: 4.4f}"
-    if i % 10 == 0:
+    if i % 10 == 9:
+        # Save Module - Output Stats
+        current_checkpoint += 1
+        print("\n\n\n\n--- SAVING MODULE ---\n")
+        checkpoint_path = f"{weights_dir}/checkpoint_{(current_checkpoint):03d}.pth"
+        torch.save(bot_brain.to("cpu").state_dict(), checkpoint_path)
+        print(f"Batches {i + 1} / {num_batches} :\n --- Weights Saved in {checkpoint_path}")
+        print("\nStats : ")
+        print(f" --- Wins   : {wins}")
+        print(f" --- Losses : {losses}")
+        print(f"\nTime Taken : \n --- {(time.time() - checkpoint_time):.2f} secs")
+        print("\n---------------------")
+
+        wins = 0
+        losses = 0
+        checkpoint_time = time.time()
         # We evaluate the policy once every 10 batches of data.
         # Evaluation is rather simple: execute the policy without exploration
         # (take the expected value of the action distribution) for a given

@@ -9,6 +9,8 @@ from torch.distributions import Categorical
 from torchrl.envs.utils import ExplorationType, set_exploration_type
 import time
 
+import os
+
 class ResidualBlock(nn.Module):
     def __init__(self, channels):
         super(ResidualBlock, self).__init__()
@@ -84,7 +86,7 @@ class Value(nn.Module):
 
 
 class CNNBot():
-    def __init__(self, layers):
+    def __init__(self, layers, path=None):
         common = TensorDictModule(Common(layers), in_keys=["observation","mask"], out_keys=["hidden"])
         # policy_head = Actor(Policy(), in_keys=["hidden"] , out_keys=["action","action_log_prob"])
         policy_module = TensorDictModule(Policy(), in_keys=["hidden"], out_keys=["logits"])
@@ -96,6 +98,9 @@ class CNNBot():
                                          distribution_class=MaskedCategorical)
         value_head = ValueOperator(Value(), in_keys=["hidden"])
         self.model = ActorValueOperator(common, policy_head, value_head)
+
+        if path:
+            self.model.load_state_dict(torch.load(path))
     
     def get_model(self):
         return self.model

@@ -206,10 +206,10 @@ class Game:
 
         logger.debug(f"Move made: {m}")
         current_player = self.players[self.current_player]
-        print(
-            f"{self.turn},{current_player.name},{self.current_player.name}{m},{current_player.move_time}",
-            file=self.logDest,
-        )
+        # print(
+        #     f"{self.turn},{current_player.name},{self.current_player.name}{m},{current_player.move_time}",
+        #     file=self.logDest,
+        # )
 
     def _end_game(self, status: EndState) -> dict[str, str]:
         """Wraps up the game and prints results to shell, log and
