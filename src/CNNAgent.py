@@ -30,7 +30,7 @@ class CNNAgent(AgentBase):
         
         moves_validity = self.normal_board.is_valid_move_core(self.move_list)
         
-        td = TensorDict({"observation": board_tensor.clone()to(self.device), "mask": moves_validity.clone().to(self.device)})
+        td = TensorDict({"observation": board_tensor.clone().to(self.device), "mask": moves_validity.clone().to(self.device)})
         # Get move probabilities from the neural network
         self.bot_brain.eval()
         with torch.no_grad():
