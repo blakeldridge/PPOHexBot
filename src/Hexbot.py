@@ -106,9 +106,7 @@ class CNNBot():
         return self.model
 
 if __name__ == "__main__":
-    device = torch.accelerator.current_accelerator()
-    if device == None:
-        device = "cpu"
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     
     # test cnn bot runs correctly
     b = CNNBot(4)

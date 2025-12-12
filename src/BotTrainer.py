@@ -24,9 +24,7 @@ import argparse
 # Opponent Imports
 from src.agent.swapper_agent.swapper_agent import SwapperAgent
 
-device = torch.accelerator.current_accelerator()
-if device == None:
-    device = "cpu"
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"Using device: {device}")
 
 class HexEnv(EnvBase):
