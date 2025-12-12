@@ -6,11 +6,11 @@ from src.Move import Move
 from src.Board import Board
 from src.Game import logger
 
-class MCTSAgent(AgentBase):
-    def __init__(self, colour: Colour):
-        super().__init__(colour)
+agent_process = None
 
-        self.agent_process = subprocess.Popen(
+def setup_agent_process():
+    global agent_process
+    agent_process = subprocess.Popen(
             ["./agents/MCTSAgent/mcts-hex"],
             stdout=subprocess.PIPE,
             stdin=subprocess.PIPE,
@@ -18,6 +18,11 @@ class MCTSAgent(AgentBase):
             text=True,
             bufsize=1
         )
+
+class MCTSAgent(AgentBase):
+    def __init__(self, colour: Colour):
+        super().__init__(colour)
+        setup_agent_process()
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
         """The game engine will call this method to request a move from the agent.
@@ -56,10 +61,11 @@ class MCTSAgent(AgentBase):
         else:
             command = f"CHANGE;{opp_move.x},{opp_move.y};{board_string};{turn};"
 
-        self.agent_process.stdin.write(command + "\n")
-        self.agent_process.stdin.flush()
+        agent_process.stdin.write(command + "\n")
+        agent_process.stdin.flush()
 
-        response = self.agent_process.stdout.readline().rstrip()
+        response = agent_process.stdout.readline().rstrip()
         # assuming the response takes the form "x,y" with -1,-1 if the agent wants to make a swap move
         x, y = map(int, response.split(","))
         return Move(x, y)
+
