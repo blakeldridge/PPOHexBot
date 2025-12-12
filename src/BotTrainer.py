@@ -42,7 +42,7 @@ class HexEnv(EnvBase):
         - Action masking to restrict the policy to legal moves.
     """
 
-    def __init__(self, bot_brain : nn.Module):
+    def __init__(self, bot_brain : nn.Module, opponent_brain : nn.Module = None):
         """
             Initialize the Hex environment, action/observation specs, and default
             game state.
@@ -109,8 +109,8 @@ class HexEnv(EnvBase):
         opp_brain.to(device)
         # Check whether we are player 1 or 2 for this game
         if not self.is_p1:
-            # self.game = Game(player1=CNNAgent(Colour.RED, opp_brain, device), player2=CNNAgent(Colour.BLUE, self.bot_brain, device))
-            self.game = Game(player1=SwapperAgent(Colour.RED), player2=CNNAgent(Colour.BLUE, self.bot_brain, device))
+            self.game = Game(player1=CNNAgent(Colour.RED, opp_brain, device), player2=CNNAgent(Colour.BLUE, self.bot_brain, device))
+            # self.game = Game(player1=SwapperAgent(Colour.RED), player2=CNNAgent(Colour.BLUE, self.bot_brain, device))
             
             # Play Opponent move first (before _step)
             self.learning_agent = self.game.player2
@@ -135,8 +135,8 @@ class HexEnv(EnvBase):
             # increment after to stop swap move issue
             self.game._turn += 1
         else:
-            # self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain, device), player2=CNNAgent(Colour.BLUE, opp_brain, device))
-            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain, device), player2=SwapperAgent(Colour.BLUE))
+            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain, device), player2=CNNAgent(Colour.BLUE, opp_brain, device))
+            # self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain, device), player2=SwapperAgent(Colour.BLUE))
             self.learning_agent = self.game.player1
             
         normal_board = self.learning_agent.normal_board
@@ -371,8 +371,8 @@ print("value net device:", next(val_net.parameters()).device)
 # PPO Loss
 gamma = 0.99 
 lmbda = 0.95  
-frames_per_batch = 400
-num_batches = 20
+frames_per_batch = 2000
+num_batches = 1000
 total_frames = frames_per_batch * num_batches
 num_epochs=3
 sub_batch_size = 100
