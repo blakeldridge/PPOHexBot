@@ -28,11 +28,10 @@ class CNNAgent(AgentBase):
         
         if opp_move:
             self.normal_board.update_board_state(opp_move,Colour.RED if self.colour == Colour.BLUE else Colour.BLUE)
-        board_tensor = self.normal_board.board.unsqueeze(0) # TODO: Figure out if I need to unsqueeze this. I'm not sure how it does on this.
-        
+        board_tensor = self.normal_board.board #Don't need to unsqueeze it anymore, because I do that in the board getter.
         moves_validity = self.normal_board.is_valid_move_core(self.move_list)
         
-        td = TensorDict({"observation": board_tensor.to(self.device), "mask": moves_validity.clone().to(self.device)})
+        td = TensorDict({"observation": board_tensor, "mask": moves_validity.clone()}).to(self.device)
         # Get move probabilities from the neural network
         self.bot_brain.eval()
         with torch.no_grad():

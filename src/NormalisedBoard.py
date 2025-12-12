@@ -211,7 +211,7 @@ class NormalisedBoard:
         """
     @property
     def board(self):
-        return self.__board.unsqueeze(0) # Need to unsqueeze it once for number of channels. There's only 1 channel though, so 
+        return self.__board.unsqueeze(0) # Need to unsqueeze it once for number of channels. There's only 1 channel though, so it looks stupid
 
     @property
     def last_move(self) -> Move:
