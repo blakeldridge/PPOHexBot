@@ -7,7 +7,7 @@ from torchrl.objectives.value import GAE
 from torchrl.collectors import SyncDataCollector
 from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, Unbounded, Bounded, Composite
 from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
-from torchrl.envs import set_exploration_type, ExplorationType
+from torchrl.envs import set_exploration_type, ExplorationType, check_env_specs
 from collections import defaultdict
 from tqdm import tqdm
 
@@ -67,8 +67,15 @@ class HexEnv(EnvBase):
         self.bot_brain = bot_brain
         # Randomly decide whether to play as player 1 or player 2
         self.is_p1 = random.choice([True, False])
+        
+        # internal flag not strictly required, but keep track if a terminal
+        # return has just been produced. We also proactively reinitialise
+        # the game after producing a terminal return to avoid the collector
+        # calling _step() on a finished game.
+        self._just_ended = False
         # check_env_specs(self) # TODO: Comment this out when actually running training. Currently there's a flaky bug in here where our agent makes invalid moves, because it's just a random rollout for this, so it doesn't affect actual running.
-
+        self.__handle_game_initialisation()
+        
     def _set_seed(self, seed):
         # Empty function required for EnvBase
         pass
@@ -90,10 +97,20 @@ class HexEnv(EnvBase):
             :raises ValueError:
                 If the opponent agent generates an invalid move.
         """
-
+        # Set up previous checkpoint for opponent bot brain (when self-playing)
+        self.is_p1 = random.choice([True, False])
+        if len(checkpoint_paths) <= 1:
+            opp_brain = self.bot_brain
+        else:
+            opp_model_path = random.choice(checkpoint_paths[-10:-1])
+            opp_brain = CNNBot(4, opp_model_path).get_model()
+            
+            # print(f"Playing against : {opp_model_path}")
+        opp_brain.to(device)
         # Check whether we are player 1 or 2 for this game
         if not self.is_p1:
-            self.game = Game(player1=CNNAgent(Colour.RED, self.bot_brain,device), player2=CNNAgent(Colour.BLUE, self.bot_brain,device))
+            # self.game = Game(player1=CNNAgent(Colour.RED, opp_brain, device), player2=CNNAgent(Colour.BLUE, self.bot_brain, device))
+            self.game = Game(player1=SwapperAgent(Colour.RED), player2=CNNAgent(Colour.BLUE, self.bot_brain, device))
             
             # Play Opponent move first (before _step)
             self.learning_agent = self.game.player2
@@ -118,7 +135,8 @@ class HexEnv(EnvBase):
             # increment after to stop swap move issue
             self.game._turn += 1
         else:
-            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=CNNAgent(Colour.BLUE, self.bot_brain))
+            # self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain, device), player2=CNNAgent(Colour.BLUE, opp_brain, device))
+            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain, device), player2=SwapperAgent(Colour.BLUE))
             self.learning_agent = self.game.player1
             
         normal_board = self.learning_agent.normal_board
@@ -141,13 +159,9 @@ class HexEnv(EnvBase):
                 - observation: float32 tensor of shape (1, 11, 11)
                 - mask: boolean tensor of shape (121,)
         """
-        # Randomise Player 
-        self.is_p1 = random.choice([True, False])
-
-        # TODO set opponent
-
+        # print("reset called")
         # Reset board state
-        self.__handle_game_initialisation()
+        # self.__handle_game_initialisation() # We're gonna try sticking this inside the step function stuff now. It's stupid, but we'll see.
 
         # Reset game information
         our_player, _ = self.__get_player()
@@ -156,7 +170,9 @@ class HexEnv(EnvBase):
 
         return TensorDict({
             "observation": normal_board.board.clone() ,
-            "mask" : moves_validity.clone() 
+            "mask" : moves_validity.clone(),
+            "done": torch.tensor([False]),
+            "terminated": torch.tensor([False])
         }, []).to(device)
     
     def __get_player(self):
@@ -199,6 +215,9 @@ class HexEnv(EnvBase):
         """
         global wins, losses
         # Extract move taken by our policy
+        if torch.equal(td['done'], torch.tensor([True]).to(device)):
+            print("Done is true for some reason")
+        
         action = td["action"]
         if action is None:
             raise RuntimeError("Policy returned no 'action' in step() call.")
@@ -221,6 +240,19 @@ class HexEnv(EnvBase):
         # move = our_player.make_move(self.game.turn, self.game.board, self.opp_move)
         
         # Keep internal board state updated
+        board = normal_board.board.clone().to(device)
+        if not torch.equal(td['observation'],board):
+            print(td['observation'])
+            print(board)
+            print(self.game.board.print_board())
+            print(td['observation'] == board)
+        
+        if not normal_board.is_valid_move(move):
+            print(td['observation'])
+            print(board)
+            print(td['observation'] == board)
+        #DEBUGGING
+        
         normal_board.update_board_state(move, our_player.colour)
         
         if self.game.is_valid_move(move, self.game._turn, self.game._board):
@@ -236,19 +268,28 @@ class HexEnv(EnvBase):
         # Check win/draw
         won = self.game.board.has_ended(our_player.colour)
         if won:
+            # print("Our bot won")
+            # print(self.game.board.print_board())
             wins += 1
-            return TensorDict({
-                    "observation": our_player.normal_board.board.clone() ,
+            ret = TensorDict({
+                    "observation": normal_board.board.clone() ,
                     "mask": moves_validity.clone(),
                     "reward": torch.tensor([1.0]),
                     "done": torch.tensor([True]),
-                }, []).to(device)
+                    "terminated": torch.tensor([True])
+                }, [])
+            # Reinitialise internal game state so the env is ready if _step
+            # is (incorrectly) called again before a reset by the collector.
+            self.__handle_game_initialisation()
+            
+            return ret.to(device)
 
         # Opponent move
         self.game._turn += 1
         opp_move = opp_player.make_move(self.game.turn,self.game.board, move)
         self.opp_move = opp_move
 
+        
         # Keep internal board state updated
         normal_board.update_board_state(opp_move, opp_player.colour)
 
@@ -264,21 +305,28 @@ class HexEnv(EnvBase):
 
         # Check for opponent win/draw
         if lost:
+            # print("Opponent won")
+            # print(self.game.board.print_board())
             losses += 1
-            return TensorDict({
-                "observation": our_player.normal_board.board.clone() ,
-                "mask": moves_validity.clone() ,
-                "reward": torch.tensor([-1.0]) ,
-                "done": torch.tensor([True]) ,
-            }, []).to(device)
+            ret = TensorDict({
+                "observation": normal_board.board.clone(),
+                "mask": moves_validity.clone(),
+                "reward": torch.tensor([-1.0]),
+                "done": torch.tensor([True]),
+                "terminated": torch.tensor([True])
+            }, [])
+            # See note above: proactively reinitialise to avoid stale state
+            self.__handle_game_initialisation()
+            return ret.to(device)
 
         # Continue game
         else:
             return TensorDict({
-                "observation": our_player.normal_board.board.clone() ,
-                "mask": moves_validity.clone() ,
-                "reward": torch.tensor([0.0]) ,
-                "done": torch.tensor([False]) ,
+                "observation": normal_board.board.clone(),
+                "mask": moves_validity.clone(),
+                "reward": torch.tensor([0.0]),
+                "done": torch.tensor([False]),
+                "terminated": torch.tensor([False])
             }, []).to(device)
 
 
@@ -310,6 +358,8 @@ policy = bot_brain.get_policy_operator()
 
 weights_dir =  os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"../data/hex_bot"))
 os.makedirs(weights_dir, exist_ok=True)
+
+checkpoint_paths = sorted([os.path.join(weights_dir, f) for f in os.listdir(weights_dir)])
 
 wins = 0
 losses = 0
@@ -403,12 +453,12 @@ for i, tensordict_data in enumerate(collector):
         for k in range(frames_per_batch // sub_batch_size):
             subdata = rb.sample(sub_batch_size)
             
-            if "action_log_prob" in subdata.keys():
-                subdata.set("action_log_prob", subdata.get("action_log_prob").detach().clone().to(torch.float32))
+            # if "action_log_prob" in subdata.keys():
+            #     subdata.set("action_log_prob", subdata.get("action_log_prob").detach().clone().to(torch.float32))
             
-            # also detach any stored logits/probs
-            if "probs" in subdata.keys():
-                subdata.set("probs", subdata.get("probs").detach().clone().to(torch.float32))
+            # # also detach any stored logits/probs
+            # if "probs" in subdata.keys():
+            #     subdata.set("probs", subdata.get("probs").detach().clone().to(torch.float32))
             
             loss_vals = loss_module(subdata.to(device))
             
@@ -439,6 +489,7 @@ for i, tensordict_data in enumerate(collector):
         print("\n\n\n\n--- SAVING MODULE ---\n")
         checkpoint_path = f"{weights_dir}/checkpoint_{(current_checkpoint):03d}.pth"
         torch.save(bot_brain.to("cpu").state_dict(), checkpoint_path)
+        bot_brain.to(device) # Put it back on cuda after saving it in the more readable format.
         print(f"Batches {i + 1} / {num_batches} :\n --- Weights Saved in {checkpoint_path}")
         print("\nStats : ")
         print(f" --- Wins   : {wins}")
@@ -449,6 +500,7 @@ for i, tensordict_data in enumerate(collector):
         wins = 0
         losses = 0
         checkpoint_time = time.time()
+        checkpoint_paths = sorted([os.path.join(weights_dir, f) for f in os.listdir(weights_dir)])
         # We evaluate the policy once every 10 batches of data.
         # Evaluation is rather simple: execute the policy without exploration
         # (take the expected value of the action distribution) for a given
