@@ -24,6 +24,7 @@ class NaiveAgent(AgentBase):
         self._choices = [
             (i, j) for i in range(self._board_size) for j in range(self._board_size)
         ]
+        self.name = "native boy"
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
         """The game engine will call this method to request a move from the agent.

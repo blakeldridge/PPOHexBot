@@ -1,0 +1,421 @@
+import torch
+import torch.nn as nn
+from torchrl.envs import EnvBase
+from tensordict import TensorDict
+from torchrl.objectives.ppo import ClipPPOLoss
+from torchrl.objectives.value import GAE
+from torchrl.collectors import SyncDataCollector
+from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, Unbounded, Bounded, Composite
+from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
+from torchrl.envs import set_exploration_type, ExplorationType
+from collections import defaultdict
+from tqdm import tqdm
+
+from src.Move import Move
+from src.Game import Game 
+from src.CNNAgent import CNNAgent
+from src.Hexbot import CNNBot
+from src.Colour import Colour
+import random
+
+# Opponent Imports
+from src.agent.swapper_agent.swapper_agent import SwapperAgent
+
+device = torch.accelerator.current_accelerator()
+if device == None:
+    device = "cpu"
+print(f"Using device: {device}")
+
+class HexEnv(EnvBase):
+    """
+        A TorchRL-compatible environment wrapper for the Hex board game.
+
+        This environment exposes the Hex game as a reinforcement learning
+        environment, used to train any custom agent against other Hex opponents.
+
+        The environment handles:
+        - Automatic random assignment of agent colour / turn order.
+        - Move legality checking.
+        - Board state updating for both players.
+        - Reward assignment (+1 win, -1 loss, 0 otherwise).
+        - Action masking to restrict the policy to legal moves.
+    """
+
+    def __init__(self, bot_brain : nn.Module):
+        """
+            Initialize the Hex environment, action/observation specs, and default
+            game state.
+
+            :param bot_brain : torch.nn.Module
+                Neural network module used to construct the CNNAgent for the RL
+                player. The bot is wrapped to produce both policy and value heads.
+        """
+
+        super().__init__()
+        self.num_actions = 121
+
+        self.action_spec = Bounded(low=0,high=self.num_actions,shape=(1,), dtype=torch.long) # This should maybe be an int, if it's just giving indices
+        self.observation_spec = Composite(
+            observation = Bounded(low=-1,high=1,shape=(1,11,11), dtype=torch.float32), # Shape of 1,11,11, because we'll be passing boards with only 1 channel (for the CNN)
+            mask = Unbounded(shape=(self.num_actions,),dtype=torch.bool))        
+        self.reward_spec = Bounded(shape=(1,),low=-1,high=1,dtype=torch.float32)
+        self.done_spec = Bounded(low=0, high=1, shape=(1,), dtype=torch.bool)
+        
+        self.board = None
+        self.opp_move = None
+        self.bot_brain = bot_brain
+        # Randomly decide whether to play as player 1 or player 2
+        self.is_p1 = random.choice([True, False])
+        # check_env_specs(self) # TODO: Comment this out when actually running training. Currently there's a flaky bug in here where our agent makes invalid moves, because it's just a random rollout for this, so it doesn't affect actual running.
+
+    def _set_seed(self, seed):
+        # Empty function required for EnvBase
+        pass
+
+    def __handle_game_initialisation(self):
+        """
+            Internal helper to construct a new Hex game instance.
+
+            Randomly assigns the agent to play as either Player 1
+            (red) or Player 2 (blue). If the agent plays second, the opponent
+            immediately performs the opening move.
+
+            This function initializes:
+            - The Game instance.
+            - The learning agent reference.
+            - The initial board and valid-move mask.
+            - The opponent move (if applicable).
+
+            :raises ValueError:
+                If the opponent agent generates an invalid move.
+        """
+
+        # Check whether we are player 1 or 2 for this game
+        if not self.is_p1:
+            self.game = Game(player1=SwapperAgent(Colour.RED), player2=CNNAgent(Colour.BLUE, self.bot_brain))
+            
+            # Play Opponent move first (before _step)
+            self.learning_agent = self.game.player2
+
+            our_player, opp_player = self.__get_player()
+            normal_board = our_player.normal_board
+            
+            # Opponent move
+            opp_move = opp_player.make_move(self.game.turn, self.game.board, None)
+            self.opp_move = opp_move
+
+            # Keep internal board state updated
+            normal_board.update_board_state(opp_move, opp_player.colour)
+
+            if self.game.is_valid_move(opp_move, self.game.turn, self.game.board):
+                self.game._make_move(opp_move)
+                # Ensure game variables are updated
+                self.game.current_player = Colour.opposite(self.game.current_player)
+            else:
+                raise ValueError("Opponent agent generated an invalid move.")
+
+            # increment after to stop swap move issue
+            self.game._turn += 1
+        else:
+            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain), player2=SwapperAgent(Colour.BLUE))
+            self.learning_agent = self.game.player1
+            
+        normal_board = self.learning_agent.normal_board
+        self.all_indices = torch.tensor(range(self.num_actions))
+        self.move_list = normal_board.cell_id_to_coordinates(self.all_indices)
+    
+    def _reset(self, td : TensorDict):
+        """
+            Reset the environment to a new game.
+
+            Randomizes which player the learning agent will be, reinitializes
+            the Hex game, and returns the initial observation along with a mask
+            indicating move legality.
+
+            :param td : TensorDict
+                Unused input TensorDict required by TorchRL reset signature.
+
+            :returns tensordict.TensorDict:
+                A TensorDict containing:
+                - observation: float32 tensor of shape (1, 11, 11)
+                - mask: boolean tensor of shape (121,)
+        """
+        # Randomise Player 
+        self.is_p1 = random.choice([True, False])
+
+        # TODO set opponent
+
+        # Reset board state
+        self.__handle_game_initialisation()
+
+        # Reset game information
+        our_player, _ = self.__get_player()
+        normal_board = our_player.normal_board
+        moves_validity = normal_board.is_valid_move_core(self.move_list)
+
+        return TensorDict({
+            "observation": normal_board.board.clone() ,
+            "mask" : moves_validity.clone() 
+        }, []).to(device)
+    
+    def __get_player(self):
+        """
+        Return references to the agent and opponent.
+
+        :returns tuple(Player, Player):
+            (our_player, opp_player) in that order.
+        """
+
+        our_player = self.game.player1 if self.is_p1 else self.game.player2 
+        opp_player = self.game.player2 if self.is_p1 else self.game.player1
+        return our_player, opp_player
+
+    def _step(self, td : TensorDict):
+        """
+            Execute one environment step given an agent action.
+
+            Performs the following:
+            - Applies the learning agent's move.
+            - Updates internal board state.
+            - Checks for win/loss after the agent move.
+            - Applies the opponent's move (if the game has not ended).
+            - Produces reward and done flags accordingly.
+            - Regenerates action masks for valid moves.
+
+            :param td : TensorDict
+                A TensorDict containing the key:
+                - "action": Long tensor specifying the selected move index.
+            :returns tensordict.TensorDict:
+                Contains:
+                - observation : updated board state (float32)
+                - mask : boolean array for valid moves
+                - reward : tensor([1]), tensor([-1]), or tensor([0])
+                - done : tensor([True]) or tensor([False])
+            :raises RuntimeError:
+                If no "action" is provided.
+            :raises ValueError:
+                If either agent attempts an invalid move.
+        """
+        # Extract move taken by our policy
+        action = td["action"]
+        if action is None:
+            raise RuntimeError("Policy returned no 'action' in step() call.")
+        
+        our_player, opp_player = self.__get_player()
+
+        # Game starts from turn 1, so increment turn before each move
+        self.game._turn += 1
+        normal_board = our_player.normal_board
+        
+        chosen_index = action
+
+        # TODO: Find out if there's a flaky bug here where it just picks an invalid move, even though the mask says that it's False, so shouldn't pick it.
+        # Agent move
+        chosen_index = chosen_index.reshape(1,1)
+        coordinates = normal_board.cell_id_to_coordinates(chosen_index)
+        coordinates = torch.squeeze(coordinates)
+        move = Move(coordinates[0], coordinates[1])
+        
+        # Keep internal board state updated
+        normal_board.update_board_state(move, our_player.colour)
+        
+        if self.game.is_valid_move(move, self.game._turn, self.game._board):
+            self.game._make_move(move)
+            # Ensure game variables are updated
+            self.game.current_player = Colour.opposite(self.game.current_player)
+        else:
+            raise ValueError("our agent's move was invalid according to the game")
+        
+        # Create mask for valid-only moves
+        moves_validity = normal_board.is_valid_move_core(self.move_list)
+        
+        # Check win/draw
+        won = self.game.board.has_ended(our_player.colour)
+        if won:
+            return TensorDict({
+                    "observation": our_player.normal_board.board.clone() ,
+                    "mask": moves_validity.clone(),
+                    "reward": torch.tensor([1.0]),
+                    "done": torch.tensor([True]),
+                }, []).to(device)
+
+        # Opponent move
+        self.game._turn += 1
+        opp_move = opp_player.make_move(self.game.turn,self.game.board, move)
+        self.opp_move = opp_move
+
+        # Keep internal board state updated
+        normal_board.update_board_state(opp_move, opp_player.colour)
+
+        if self.game.is_valid_move(opp_move, self.game.turn, self.game.board):
+            self.game._make_move(opp_move)
+            # Ensure game variables are updated
+            self.game.current_player = Colour.opposite(self.game.current_player)
+        else:
+            raise ValueError("Opponent agent generated an invalid move.")
+        
+        moves_validity = normal_board.is_valid_move_core(self.move_list)
+        lost = self.game.board.has_ended(opp_player.colour)
+
+        # Check for opponent win/draw
+        if lost:
+            return TensorDict({
+                "observation": our_player.normal_board.board.clone() ,
+                "mask": moves_validity.clone() ,
+                "reward": torch.tensor([-1.0]) ,
+                "done": torch.tensor([True]) ,
+            }, []).to(device)
+
+        # Continue game
+        else:
+            return TensorDict({
+                "observation": our_player.normal_board.board.clone() ,
+                "mask": moves_validity.clone() ,
+                "reward": torch.tensor([0.0]) ,
+                "done": torch.tensor([False]) ,
+            }, []).to(device)
+
+# Wrap bot into callable policy
+bot_brain = CNNBot(4).get_model() 
+bot_brain.to(device)
+val_net = bot_brain.get_value_operator()
+policy = bot_brain.get_policy_operator()
+
+# Sanity Check
+print("policy device:", next(policy.parameters()).device)
+print("value net device:", next(val_net.parameters()).device)
+
+# PPO Loss
+gamma = 0.99 
+lmbda = 0.95  
+frames_per_batch = 400
+total_frames = frames_per_batch*11
+num_epochs =1
+sub_batch_size = 100
+max_grad_norm =0.5
+learning_rate = 3e-4 
+critic_coeff = 0.1
+entropy_bonus = 0.01
+clip_epsilon = 0.02
+
+adv = GAE(
+    gamma=gamma,
+    lmbda=lmbda,
+    value_network=val_net,
+    average_gae=True,
+    device=device
+)
+
+# TODO Need to do the multi-head (For multi-processing)
+loss_module = ClipPPOLoss(
+    actor=policy,
+    critic=val_net,
+    critic_coeff=critic_coeff,
+    entropy_bonus=entropy_bonus,
+    clip_epsilon=clip_epsilon,
+    device=device
+)
+
+# Create hex environment
+env = HexEnv(bot_brain=bot_brain)
+env.to(device)
+
+ # TODO Change to MultiSyncDataCollector or MutiaSyncDataCollector for multiprocessing
+collector = SyncDataCollector(
+    env,
+    policy=policy,
+    frames_per_batch=frames_per_batch,
+    total_frames=total_frames,
+    device=device,
+    storing_device=device,
+    policy_device=device,
+    env_device=device
+)
+
+rb = TensorDictReplayBuffer(
+    storage=LazyMemmapStorage(frames_per_batch), 
+    sampler=SamplerWithoutReplacement
+)
+
+optimizer = torch.optim.Adam(bot_brain.parameters(), lr=learning_rate)
+
+# Training Loop
+
+logs = defaultdict(list)
+pbar = tqdm(total=total_frames)
+eval_str = ""
+
+# Enable anomaly detection to find NaN-producing operations
+torch.autograd.set_detect_anomaly(True)
+
+for i, tensordict_data in enumerate(collector):
+    for _ in range(num_epochs):
+        # Compute advantage at each epoch
+        tensordict_data = tensordict_data.to(device)
+        adv(tensordict_data)
+        advantages = tensordict_data.get("advantage")
+        
+        # This scales it to a normalised distrubtion, which might help
+        # if advantages is not None and advantages.numel() > 1:
+        #     advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
+        #     advantages = torch.clamp(advantages, -5.0, 5.0) # If it's 5 stds out, then it's just crazy.
+        #     tensordict_data.set("advantage", advantages)
+        
+        data_view = tensordict_data.reshape(-1)
+        rb.extend(data_view)
+
+        for k in range(frames_per_batch // sub_batch_size):
+            subdata = rb.sample(sub_batch_size)
+            
+            if "action_log_prob" in subdata.keys():
+                subdata.set("action_log_prob", subdata.get("action_log_prob").detach().clone().to(torch.float32))
+            
+            # also detach any stored logits/probs
+            if "probs" in subdata.keys():
+                subdata.set("probs", subdata.get("probs").detach().clone().to(torch.float32))
+            
+            loss_vals = loss_module(subdata.to(device))
+            
+            loss_value = (
+                loss_vals["loss_objective"]
+                + loss_vals["loss_critic"]
+                + loss_vals["loss_entropy"]
+            )
+
+            print(f"sub batch {k+1}: all the losses : \n{loss_vals["loss_objective"]=}\n{loss_vals["loss_critic"]=}\n{loss_vals["loss_entropy"]=}\nOverall Loss: {loss_value}")
+            
+            optimizer.zero_grad()
+            loss_value.backward()  
+
+            torch.nn.utils.clip_grad_norm_(bot_brain.parameters(), max_grad_norm)
+            optimizer.step() 
+
+    logs["reward"].append(tensordict_data["next", "reward"].mean().item())
+    pbar.update(tensordict_data.numel())
+    cum_reward_str = (
+        f"average reward={logs['reward'][-1]: 4.4f} (init={logs['reward'][0]: 4.4f})"
+    )
+    logs["lr"].append(optimizer.param_groups[0]["lr"])
+    lr_str = f"lr policy: {logs['lr'][-1]: 4.4f}"
+    if i % 10 == 0:
+        # We evaluate the policy once every 10 batches of data.
+        # Evaluation is rather simple: execute the policy without exploration
+        # (take the expected value of the action distribution) for a given
+        # number of steps (1000, which is our ``env`` horizon).
+        # The ``rollout`` method of the ``env`` can take a policy as argument:
+        # it will then execute this policy at each step.
+        with set_exploration_type(ExplorationType.DETERMINISTIC), torch.no_grad():
+            # execute a rollout with the trained policy
+            eval_rollout = env.rollout(1000, policy)
+            logs["eval reward"].append(eval_rollout["next", "reward"].mean().item())
+            logs["eval reward (sum)"].append(
+                eval_rollout["next", "reward"].sum().item()
+            )
+            eval_str = (
+                f"eval cumulative reward: {logs['eval reward (sum)'][-1]: 4.4f} "
+                f"(init: {logs['eval reward (sum)'][0]: 4.4f}), "
+            )
+            del eval_rollout
+    pbar.set_description(", ".join([eval_str, cum_reward_str, lr_str]))
+
+    #TODO: Consider having a scheduler here, for tuning down the learning rate as we go.
