@@ -24,31 +24,13 @@ def normalised_board_player_2():
     # Initially, Player 2 is BLUE
     return NormalisedBoard(Colour.BLUE)
 
-# ==========================================
 
-
-# Expect blue to rotate clockwise 90 so that everything goes from top to bottom
-test_rotate_cell_coordinates_anticlockwise_90_results = [
-    # In the form of (original_x, original_y, colour, row_num, column_num, (new_x, new_y))
-    (0, 0, Colour.BLUE, 11, 11, (0, 10)),
-    (3, 7, Colour.BLUE, 11, 11, (7, 7)),
-    (5, 2, Colour.BLUE, 11, 11, (2, 5)),
-    (0, 0, Colour.RED, 11, 11, (0, 0)),
-    (3, 7, Colour.RED, 11, 11, (3, 7))
-]
+@pytest.fixture
+def normalised_board_player_temp():
+    return NormalisedBoard(Colour.RED)
 
 # ==========================================
 
-test_rotate_cell_coordinates_clockwise_90_results = [
-    # In the form of (original_x, original_y, colour, row_num, column_num, (new_x, new_y))
-    (0, 0, Colour.BLUE, 11, 11, (10, 0)),
-    (3, 7, Colour.BLUE, 11, 11, (3, 3)),
-    (5, 2, Colour.BLUE, 11, 11, (8, 5)),
-    (0, 0, Colour.RED, 11, 11, (0, 0)),
-    (3, 7, Colour.RED, 11, 11, (3, 7))
-]
-
-# ==========================================
 
 # NOTE: Order matters here because we will be using the same instance of NormalisedBoard
 # In the form of [(normalised_board_red, normalised_board_blue)]
@@ -121,10 +103,6 @@ test_update_board_state_results = [
 ]
 
 # ==========================================
-# TODO: Add unit test for is_valid_move()
-test_is_valid_move_results = []
-
-# ==========================================
 
 test_cell_ids_to_coordinates_results = [
     # In the form of (cell_ids, row_num, column_num, expected_coordinates)
@@ -138,39 +116,109 @@ test_cell_ids_to_coordinates_results = [
         [[0, 0], [2, 0], [1, 1], [0, 2], [1, 0], [0, 1], [2, 1]], dtype=torch.long))
 ]
 
+# ==========================================
 
-@pytest.mark.skip(reason="Method is deprecated")
-@pytest.mark.parametrize("x, y, colour, row_num, column_num, expected_final_coordinates", test_rotate_cell_coordinates_anticlockwise_90_results)
-def test_rotate_cell_coordinates_anticlockwise_90(normalised_board_player_1, x: int, y: int, colour: Colour, row_num: int, column_num: int, expected_final_coordinates: tuple):
-    actual_final_coordinates = normalised_board_player_1.rotate_cell_coordinates_anticlockwise_90(
-        x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
+test_is_valid_move_core_results = [
+    # In the form of ([[move_1_x, move_1_y], [move_2_x, move_2_y], ...], current_turn_before_making_the_move, [bool_valid_move_1, bool_valid_move_2, ...])
+    (torch.tensor([[-1, -1], [0, 0], [10, 10], [-10, 0], [0, 100]]),
+     1,
+     torch.tensor([True, True, True, False, False])),
+    (torch.tensor([[-1, -1], [0, 0], [10, 10], [-10, 0], [0, 100]]),
+     2,
+     torch.tensor([False, True, True, False, False]))
+]
 
-    assert actual_final_coordinates == expected_final_coordinates, f"Expect {expected_final_coordinates} but received: {actual_final_coordinates}"
+# ==========================================
+# TODO: Add unit test for is_valid_move()
+test_is_valid_move_results = []
 
-@pytest.mark.parametrize("x, y, colour, row_num, column_num, expected_final_coordinates", test_rotate_cell_coordinates_clockwise_90_results)
-def test_rotate_cell_coordinates_clockwise_90(normalised_board, x: int, y: int, colour: Colour, row_num: int, column_num: int, expected_final_coordinates: tuple):
-    actual_final_coordinates = normalised_board.rotate_cell_coordinates_clockwise_90(x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
+# ==========================================
+test_get_best_valid_move_results = [
+    # In the form of ([move_probability_1, move_probability_2, ...], [(move_made_1, move_colour_1), (move_made_2, move_colour_2)], best_valid_move)
+    # best_valid_move is assumed to be a non-swap move
+    # best_valid_move has the highest move_probability
+    (torch.tensor([
+        0, 0.42, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0,
+        0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0
+    ], dtype=torch.float64), [
+        (Move(3, 7), Colour.RED),
+        (Move(0, 0), Colour.BLUE),
+        (Move(2, 1), Colour.RED),
+        (Move(10, 0), Colour.BLUE)
+    ],
+        Move(1, 0)),
+    # best_valid_move is assumed to be a swap move
+    # best_valid_move has the highest move_probability
+    (torch.tensor([
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.4
+    ], dtype=torch.float64), [
+        (Move(3, 7), Colour.RED)
+    ],
+        Move(-1, -1)),
+    # best_valid_move is assumed to be a non-swap move
+    # best_valid_move has the second highest move_probability
+    (torch.tensor([
+        0.2, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.205
+    ], dtype=torch.float64), [
+        (Move(3, 7), Colour.RED),
+        (Move(0, 1), Colour.BLUE)
+    ],
+        Move(0, 0)),
+    # best_valid_move is assumed to be a non-swap move
+    # best_valid_move has the second highest move_probability
+    (torch.tensor([
+        0.2, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.205, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005, 0.005,
+        0.005
+    ], dtype=torch.float64), [
+        (Move(3, 7), Colour.RED),
+        (Move(0, 1), Colour.BLUE)
+    ],
+        Move(0, 0))
+]
 
-    assert actual_final_coordinates == expected_final_coordinates, f"Expect {expected_final_coordinates} but received: {actual_final_coordinates}"
-
-@pytest.mark.parametrize("x, y, colour, expected_new_turn_num, expected_new_board_state", test_update_board_state_results)
-def test_update_board_state(normalised_board: NormalisedBoard, x: int, y: int, colour: Colour, expected_new_turn_num: int, expected_new_board_state: NormalisedBoard):
-    normalised_board.update_board_state(Move(x, y), colour=colour)
-
-    actual_new_turn_num = normalised_board.turn
-
-    assert normalised_board == expected_new_board_state, f"Expect {expected_new_board_state} but received: {normalised_board}"
-    assert actual_new_turn_num == expected_new_turn_num, f"Expect {expected_new_turn_num} but received: {actual_new_turn_num}"
-
-
-
-@pytest.mark.skip(reason="Method is deprecated")
-@pytest.mark.parametrize("x, y, colour, row_num, column_num, expected_final_coordinates", test_rotate_cell_coordinates_clockwise_90_results)
-def test_rotate_cell_coordinates_clockwise_90(normalised_board_player_1, x: int, y: int, colour: Colour, row_num: int, column_num: int, expected_final_coordinates: tuple):
-    actual_final_coordinates = normalised_board_player_1.rotate_cell_coordinates_clockwise_90(
-        x=x, y=y, colour=colour, row_num=row_num, column_num=column_num)
-
-    assert actual_final_coordinates == expected_final_coordinates, f"Expect {expected_final_coordinates} but received: {actual_final_coordinates}"
+# ========================================================
 
 
 @pytest.mark.parametrize("x, y, move_colour, expected_new_player_1_colour, expected_new_player_2_colour, expected_new_turn_num, expected_new_board_state", test_update_board_state_results)
@@ -204,12 +252,44 @@ def test_update_board_state(normalised_board_player_1: NormalisedBoard, normalis
 
 
 @pytest.mark.parametrize("cell_ids, row_num, column_num, expected_coordinates", test_cell_ids_to_coordinates_results)
-def test_cell_id_to_coordinates(normalised_board_player_1, cell_ids: torch.Tensor, row_num: int, column_num: int, expected_coordinates: torch.Tensor):
-    actual_coordinates = normalised_board_player_1.cell_id_to_coordinates(
-        cell_ids=cell_ids, row_num=row_num, column_num=column_num)
+def test_cell_id_to_coordinates(normalised_board_player_temp, cell_ids: torch.Tensor, row_num: int, column_num: int, expected_coordinates: torch.Tensor):
+    # Update board to match new dimension
+    normalised_board_player_temp.row_num = row_num
+    normalised_board_player_temp.column_num = column_num
+
+    actual_coordinates = normalised_board_player_temp.cell_id_to_coordinates(
+        cell_ids=cell_ids)
 
     assert torch.equal(
         actual_coordinates, expected_coordinates), f"Expect {expected_coordinates} but received: {actual_coordinates}"
+
+
+@pytest.mark.parametrize("move_coordinates, current_turn, expected_is_valid_move", test_is_valid_move_core_results)
+def test_is_valid_move_core(normalised_board_player_temp, move_coordinates: torch.tensor, current_turn: int, expected_is_valid_move: torch.tensor):
+    normalised_board_player_temp.turn = current_turn
+
+    actual_is_valid_move = normalised_board_player_temp.is_valid_move_core(
+        move_coordinates=move_coordinates)
+
+    assert torch.equal(actual_is_valid_move,
+                       expected_is_valid_move), f"Expect {expected_is_valid_move} but received: {actual_is_valid_move}"
+
+
+@pytest.mark.parametrize("move_probabilities, moves_made, expected_best_valid_move", test_get_best_valid_move_results)
+def test_get_best_valid_move(normalised_board_player_temp, move_probabilities: torch.tensor, moves_made: list, expected_best_valid_move: Move):
+    assert torch.sum(move_probabilities,
+                     dim=0) == 1, f"Invalid move_probabilities (expect sum of probabilities to be 1): {torch.sum(move_probabilities, dim=0)}"
+
+    # Set up board
+    for move_made, move_colour in moves_made:
+        normalised_board_player_temp.update_board_state(
+            move=move_made, move_colour=move_colour)
+
+    # Assertion
+    actual_best_valid_move = normalised_board_player_temp.get_best_valid_move(
+        move_probabilities=move_probabilities)
+
+    assert actual_best_valid_move == expected_best_valid_move, f"Expect {expected_best_valid_move} but received: {actual_best_valid_move}"
 
 
 if __name__ == "__main__":
