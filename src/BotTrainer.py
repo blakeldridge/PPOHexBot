@@ -372,7 +372,7 @@ print("value net device:", next(val_net.parameters()).device)
 gamma = 0.99 
 lmbda = 0.95  
 frames_per_batch = 2000
-num_batches = 1000
+num_batches = 10000
 total_frames = frames_per_batch * num_batches
 num_epochs=3
 sub_batch_size = 100
