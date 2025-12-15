@@ -22,6 +22,7 @@ def setup_agent_process():
 class MCTSAgent(AgentBase):
     def __init__(self, colour: Colour):
         super().__init__(colour)
+        self.name = "MCTS bot"
         setup_agent_process()
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:

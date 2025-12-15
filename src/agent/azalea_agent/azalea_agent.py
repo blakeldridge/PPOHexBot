@@ -4,7 +4,7 @@ from src.Board import Board
 from src.Colour import Colour
 from src.Move import Move
 import subprocess
-
+from time import perf_counter_ns as time
 
 """
 Start container in detached mode first
@@ -25,7 +25,7 @@ class AzaleaAgent(AgentBase):
         # NOTE: No -t as we are not typing to the terminal
         self.__commands = ["docker", "exec", "-i", "azalea-agent", "python",
                            "-u", "-m", "azalea.play_cli", f"models/{self.MODEL_NAME}"]
-
+        self.name="Azalea bot"
         # For interacting with container
         self.__process = subprocess.Popen(
             self.__commands,
@@ -121,6 +121,8 @@ class AzaleaAgent(AgentBase):
         """
         NOTE: Need to handle swap move manually because Azalea does not support swap move
         """
+        start = time()
+        end = time()
         if not opp_move is None:
             if opp_move.x == -1 and opp_move.y == -1:
                 # Is a swap move
@@ -177,7 +179,9 @@ class AzaleaAgent(AgentBase):
         if turn == 1:
             self.__first_move = Move(
                 azalea_move_int_coordinates[0], azalea_move_int_coordinates[1])
-
+        end = time()
+        
+        self.move_time = end-start
         return Move(azalea_move_int_coordinates[0], azalea_move_int_coordinates[1])
 
 
@@ -307,8 +311,8 @@ def azalea_agent_player_2_without_swap() -> None:
 
 
 if __name__ == "__main__":
-    # azalea_agent_player_1_with_swap()
+    azalea_agent_player_1_with_swap()
     # azalea_agent_player_1_without_swap()
-    azalea_agent_player_2_without_swap()
+    # azalea_agent_player_2_without_swap()
 
     print(f"azalea_agent.py finished running ...")

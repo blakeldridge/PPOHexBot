@@ -1,16 +1,20 @@
+from torch import multiprocessing as mp
+mp.set_start_method("spawn", force = True)
+
 import torch
 import torch.nn as nn
 from torchrl.envs import EnvBase
 from tensordict import TensorDict
 from torchrl.objectives.ppo import ClipPPOLoss
 from torchrl.objectives.value import GAE
-from torchrl.collectors import SyncDataCollector
+from torchrl.collectors import SyncDataCollector, MultiaSyncDataCollector
 from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, Unbounded, Bounded, Composite
 from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
 from torchrl.envs import set_exploration_type, ExplorationType, check_env_specs
 from collections import defaultdict
 from tqdm import tqdm
-
+from src.agent.azalea_agent.azalea_agent import AzaleaAgent
+from agents.MCTSAgent.MCTSAgent import MCTSAgent
 from src.Move import Move
 from src.Game import Game 
 from src.CNNAgent import CNNAgent
@@ -23,9 +27,6 @@ import argparse
 
 # Opponent Imports
 from src.agent.swapper_agent.swapper_agent import SwapperAgent
-
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-print(f"Using device: {device}")
 
 class HexEnv(EnvBase):
     """
@@ -99,17 +100,30 @@ class HexEnv(EnvBase):
         """
         # Set up previous checkpoint for opponent bot brain (when self-playing)
         self.is_p1 = random.choice([True, False])
-        if len(checkpoint_paths) <= 1:
-            opp_brain = self.bot_brain
-        else:
-            opp_model_path = random.choice(checkpoint_paths[-10:-1])
-            opp_brain = CNNBot(4, opp_model_path).get_model()
+        opponent = random.choice(['self']) # Should add options for MCTS, maybe minimax, and maybe Azalea if we can get a version that runs faster.
+        opp_player = None
+        opp_colour = Colour.BLUE if self.is_p1 else Colour.RED
+        our_colour = Colour.opposite(opp_colour)
+        
+        if opponent == 'self':
+            if len(checkpoint_paths) <= 1:
+                opp_brain = self.bot_brain
+            else:
+                opp_model_path = random.choice(checkpoint_paths[-10:-1])
+                opp_brain = CNNBot(4, opp_model_path).get_model()
             
             # print(f"Playing against : {opp_model_path}")
-        opp_brain.to(device)
+            opp_brain.to(device)
+            opp_player = CNNAgent(opp_colour, opp_brain, device)
+        elif opponent == 'azalea':
+            opp_player = AzaleaAgent(colour=opp_colour)
+        elif opponent == 'mcts':
+            opp_player = MCTSAgent(colour=opp_colour)
+            
+            
         # Check whether we are player 1 or 2 for this game
         if not self.is_p1:
-            self.game = Game(player1=CNNAgent(Colour.RED, opp_brain, device), player2=CNNAgent(Colour.BLUE, self.bot_brain, device))
+            self.game = Game(player1=opp_player, player2=CNNAgent(our_colour, self.bot_brain, device))
             # self.game = Game(player1=SwapperAgent(Colour.RED), player2=CNNAgent(Colour.BLUE, self.bot_brain, device))
             
             # Play Opponent move first (before _step)
@@ -135,7 +149,7 @@ class HexEnv(EnvBase):
             # increment after to stop swap move issue
             self.game._turn += 1
         else:
-            self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain, device), player2=CNNAgent(Colour.BLUE, opp_brain, device))
+            self.game = Game(player1=CNNAgent(our_colour,self.bot_brain, device), player2=opp_player)
             # self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain, device), player2=SwapperAgent(Colour.BLUE))
             self.learning_agent = self.game.player1
             
@@ -235,7 +249,7 @@ class HexEnv(EnvBase):
         chosen_index = chosen_index.reshape(1,1)
         coordinates = normal_board.cell_id_to_coordinates(chosen_index)
         coordinates = torch.squeeze(coordinates)
-        move = Move(coordinates[0], coordinates[1])
+        move = Move(coordinates[0].item(), coordinates[1].item())
 
         # move = our_player.make_move(self.game.turn, self.game.board, self.opp_move)
         
@@ -329,196 +343,203 @@ class HexEnv(EnvBase):
                 "terminated": torch.tensor([False])
             }, []).to(device)
 
+if __name__=="__main__":
 
-# Argument parser to get checkpoint paths
-parser = argparse.ArgumentParser(
-    description="Train or evaluate the Hex AI model."
-)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Using device: {device}")
 
-parser.add_argument(
-    "--modelPath",
-    type=str,
-    required=False,
-    help="Path to saved model"
-)
 
-args = parser.parse_args()
-
-# Wrap bot into callable policy
-bot_brain = CNNBot(4, args.modelPath).get_model() 
-bot_brain.to(device)
-
-if args.modelPath:
-    current_checkpoint = int(args.modelPath.split("_")[-1][:-4])
-else:
-    current_checkpoint = 0
-
-val_net = bot_brain.get_value_operator()
-policy = bot_brain.get_policy_operator()
-
-weights_dir =  os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"../data/hex_bot"))
-os.makedirs(weights_dir, exist_ok=True)
-
-checkpoint_paths = sorted([os.path.join(weights_dir, f) for f in os.listdir(weights_dir)])
-
-wins = 0
-losses = 0
-
-# Sanity Check
-print("policy device:", next(policy.parameters()).device)
-print("value net device:", next(val_net.parameters()).device)
-
-# PPO Loss
-gamma = 0.99 
-lmbda = 0.95  
-frames_per_batch = 2000
-num_batches = 10000
-total_frames = frames_per_batch * num_batches
-num_epochs=3
-sub_batch_size = 100
-max_grad_norm =0.5
-learning_rate = 3e-4 
-critic_coeff = 0.1
-entropy_bonus = 0.01
-clip_epsilon = 0.02
-
-adv = GAE(
-    gamma=gamma,
-    lmbda=lmbda,
-    value_network=val_net,
-    average_gae=True,
-    device=device
-)
-
-# TODO Need to do the multi-head (For multi-processing)
-loss_module = ClipPPOLoss(
-    actor=policy,
-    critic=val_net,
-    critic_coeff=critic_coeff,
-    entropy_bonus=entropy_bonus,
-    clip_epsilon=clip_epsilon,
-    device=device
-)
-
-# Create hex environment
-env = HexEnv(bot_brain=bot_brain)
-env.to(device)
-
- # TODO Change to MultiSyncDataCollector or MutiaSyncDataCollector for multiprocessing
-collector = SyncDataCollector(
-    env,
-    policy=policy,
-    frames_per_batch=frames_per_batch,
-    total_frames=total_frames,
-    device=device,
-    storing_device=device,
-    policy_device=device,
-    env_device=device
-)
-
-rb = TensorDictReplayBuffer(
-    storage=LazyMemmapStorage(frames_per_batch), 
-    sampler=SamplerWithoutReplacement
-)
-
-optimizer = torch.optim.Adam(bot_brain.parameters(), lr=learning_rate)
-
-# Training Loop
-
-logs = defaultdict(list)
-pbar = tqdm(total=total_frames)
-eval_str = ""
-
-# Enable anomaly detection to find NaN-producing operations
-torch.autograd.set_detect_anomaly(True)
-
-checkpoint_time = time.time()
-
-for i, tensordict_data in enumerate(collector):
-    for _ in range(num_epochs):
-        # Compute advantage at each epoch
-        tensordict_data = tensordict_data.to(device)
-        adv(tensordict_data)
-        advantages = tensordict_data.get("advantage")
-        
-        # This scales it to a normalised distrubtion, which might help
-        # if advantages is not None and advantages.numel() > 1:
-        #     advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
-        #     advantages = torch.clamp(advantages, -5.0, 5.0) # If it's 5 stds out, then it's just crazy.
-        #     tensordict_data.set("advantage", advantages)
-        
-        data_view = tensordict_data.reshape(-1)
-        rb.extend(data_view)
-
-        for k in range(frames_per_batch // sub_batch_size):
-            subdata = rb.sample(sub_batch_size)
-            
-            # if "action_log_prob" in subdata.keys():
-            #     subdata.set("action_log_prob", subdata.get("action_log_prob").detach().clone().to(torch.float32))
-            
-            # # also detach any stored logits/probs
-            # if "probs" in subdata.keys():
-            #     subdata.set("probs", subdata.get("probs").detach().clone().to(torch.float32))
-            
-            loss_vals = loss_module(subdata.to(device))
-            
-            loss_value = (
-                loss_vals["loss_objective"]
-                + loss_vals["loss_critic"]
-                + loss_vals["loss_entropy"]
-            )
-
-            print(f"sub batch {k+1}: all the losses : \n{loss_vals['loss_objective']=}\n{loss_vals['loss_critic']=}\n{loss_vals['loss_entropy']=}\nOverall Loss: {loss_value}")
-            
-            optimizer.zero_grad()
-            loss_value.backward()  
-
-            torch.nn.utils.clip_grad_norm_(bot_brain.parameters(), max_grad_norm)
-            optimizer.step() 
-
-    logs["reward"].append(tensordict_data["next", "reward"].mean().item())
-    pbar.update(tensordict_data.numel())
-    cum_reward_str = (
-        f"average reward={logs['reward'][-1]: 4.4f} (init={logs['reward'][0]: 4.4f})"
+    # Argument parser to get checkpoint paths
+    parser = argparse.ArgumentParser(
+        description="Train or evaluate the Hex AI model."
     )
-    logs["lr"].append(optimizer.param_groups[0]["lr"])
-    lr_str = f"lr policy: {logs['lr'][-1]: 4.4f}"
-    if i % 10 == 9:
-        # Save Module - Output Stats
-        current_checkpoint += 1
-        print("\n\n\n\n--- SAVING MODULE ---\n")
-        checkpoint_path = f"{weights_dir}/checkpoint_{(current_checkpoint):03d}.pth"
-        torch.save(bot_brain.to("cpu").state_dict(), checkpoint_path)
-        bot_brain.to(device) # Put it back on cuda after saving it in the more readable format.
-        print(f"Batches {i + 1} / {num_batches} :\n --- Weights Saved in {checkpoint_path}")
-        print("\nStats : ")
-        print(f" --- Wins   : {wins}")
-        print(f" --- Losses : {losses}")
-        print(f"\nTime Taken : \n --- {(time.time() - checkpoint_time):.2f} secs")
-        print("\n---------------------")
 
-        wins = 0
-        losses = 0
-        checkpoint_time = time.time()
-        checkpoint_paths = sorted([os.path.join(weights_dir, f) for f in os.listdir(weights_dir)])
-        # We evaluate the policy once every 10 batches of data.
-        # Evaluation is rather simple: execute the policy without exploration
-        # (take the expected value of the action distribution) for a given
-        # number of steps (1000, which is our ``env`` horizon).
-        # The ``rollout`` method of the ``env`` can take a policy as argument:
-        # it will then execute this policy at each step.
-        with set_exploration_type(ExplorationType.DETERMINISTIC), torch.no_grad():
-            # execute a rollout with the trained policy
-            eval_rollout = env.rollout(1000, policy)
-            logs["eval reward"].append(eval_rollout["next", "reward"].mean().item())
-            logs["eval reward (sum)"].append(
-                eval_rollout["next", "reward"].sum().item()
-            )
-            eval_str = (
-                f"eval cumulative reward: {logs['eval reward (sum)'][-1]: 4.4f} "
-                f"(init: {logs['eval reward (sum)'][0]: 4.4f}), "
-            )
-            del eval_rollout
-    pbar.set_description(", ".join([eval_str, cum_reward_str, lr_str]))
+    parser.add_argument(
+        "--modelPath",
+        type=str,
+        required=False,
+        help="Path to saved model"
+    )
 
-    #TODO: Consider having a scheduler here, for tuning down the learning rate as we go.
+    args = parser.parse_args()
+
+    # Wrap bot into callable policy
+    bot_brain = CNNBot(4, args.modelPath).get_model() 
+    bot_brain.to(device)
+
+    if args.modelPath:
+        current_checkpoint = int(args.modelPath.split("_")[-1][:-4])
+    else:
+        current_checkpoint = 0
+
+    val_net = bot_brain.get_value_operator()
+    policy = bot_brain.get_policy_operator()
+
+    weights_dir =  os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"../data/hex_bot"))
+    os.makedirs(weights_dir, exist_ok=True)
+
+    checkpoint_paths = sorted([os.path.join(weights_dir, f) for f in os.listdir(weights_dir)])
+
+    wins = 0
+    losses = 0
+
+    # Sanity Check
+    print("policy device:", next(policy.parameters()).device)
+    print("value net device:", next(val_net.parameters()).device)
+
+    # PPO Loss
+    gamma = 0.99 
+    lmbda = 0.95  
+    frames_per_batch = 2000
+    num_batches = 1000 # 10,000 seems excessive
+    total_frames = frames_per_batch * num_batches
+    num_epochs=3
+    sub_batch_size = 200
+    max_grad_norm =0.5
+    learning_rate = 3e-4 
+    critic_coeff = 0.1
+    entropy_bonus = 0.01
+    clip_epsilon = 0.02
+
+    adv = GAE(
+        gamma=gamma,
+        lmbda=lmbda,
+        value_network=val_net,
+        average_gae=True,
+        device=device
+    )
+
+    # TODO Need to do the multi-head (For multi-processing)
+    loss_module = ClipPPOLoss(
+        actor=policy,
+        critic=val_net,
+        critic_coeff=critic_coeff,
+        entropy_bonus=entropy_bonus,
+        clip_epsilon=clip_epsilon,
+        device=device
+    )
+
+    # Create hex environment
+    env = HexEnv(bot_brain=bot_brain)
+    env.to(device)
+    create_env = lambda : HexEnv(bot_brain=bot_brain)
+
+    # TODO Change to MultiSyncDataCollector or MutiaSyncDataCollector for multiprocessing
+    collector = MultiaSyncDataCollector(
+        create_env_fn =[create_env]*8,
+        policy=policy,
+        frames_per_batch=frames_per_batch,
+        total_frames=total_frames,
+        device=device,
+        storing_device=device,
+        policy_device=device,
+        env_device=device,
+        update_at_each_batch=True
+    )
+
+    rb = TensorDictReplayBuffer(
+        storage=LazyMemmapStorage(frames_per_batch), 
+        sampler=SamplerWithoutReplacement
+    )
+
+    optimizer = torch.optim.Adam(bot_brain.parameters(), lr=learning_rate)
+
+    # Training Loop
+
+    logs = defaultdict(list)
+    pbar = tqdm(total=total_frames)
+    eval_str = ""
+
+    # Enable anomaly detection to find NaN-producing operations
+    torch.autograd.set_detect_anomaly(True)
+
+    checkpoint_time = time.time()
+
+    for i, tensordict_data in enumerate(collector):
+        for _ in range(num_epochs):
+            # Compute advantage at each epoch
+            tensordict_data = tensordict_data.to(device)
+            adv(tensordict_data)
+            advantages = tensordict_data.get("advantage")
+            
+            # This scales it to a normalised distrubtion, which might help
+            # if advantages is not None and advantages.numel() > 1:
+            #     advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
+            #     advantages = torch.clamp(advantages, -5.0, 5.0) # If it's 5 stds out, then it's just crazy.
+            #     tensordict_data.set("advantage", advantages)
+            
+            data_view = tensordict_data.reshape(-1)
+            rb.extend(data_view)
+
+            for k in range(frames_per_batch // sub_batch_size):
+                subdata = rb.sample(sub_batch_size)
+                
+                # if "action_log_prob" in subdata.keys():
+                #     subdata.set("action_log_prob", subdata.get("action_log_prob").detach().clone().to(torch.float32))
+                
+                # # also detach any stored logits/probs
+                # if "probs" in subdata.keys():
+                #     subdata.set("probs", subdata.get("probs").detach().clone().to(torch.float32))
+                
+                loss_vals = loss_module(subdata.to(device))
+                
+                loss_value = (
+                    loss_vals["loss_objective"]
+                    + loss_vals["loss_critic"]
+                    + loss_vals["loss_entropy"]
+                )
+
+                # print(f"sub batch {k+1}: all the losses : \n{loss_vals['loss_objective']=}\n{loss_vals['loss_critic']=}\n{loss_vals['loss_entropy']=}\nOverall Loss: {loss_value}")
+                
+                optimizer.zero_grad()
+                loss_value.backward()  
+
+                torch.nn.utils.clip_grad_norm_(bot_brain.parameters(), max_grad_norm)
+                optimizer.step() 
+
+        logs["reward"].append(tensordict_data["next", "reward"].mean().item())
+        pbar.update(tensordict_data.numel())
+        cum_reward_str = (
+            f"average reward={logs['reward'][-1]: 4.4f} (init={logs['reward'][0]: 4.4f})"
+        )
+        logs["lr"].append(optimizer.param_groups[0]["lr"])
+        lr_str = f"lr policy: {logs['lr'][-1]: 4.4f}"
+        if i % 10 == 9:
+            # Save Module - Output Stats
+            current_checkpoint += 1
+            print("\n\n\n\n--- SAVING MODULE ---\n")
+            checkpoint_path = f"{weights_dir}/checkpoint_{(current_checkpoint):03d}.pth"
+            torch.save(bot_brain.to("cpu").state_dict(), checkpoint_path)
+            bot_brain.to(device) # Put it back on cuda after saving it in the more readable format.
+            print(f"Batches {i + 1} / {num_batches} :\n --- Weights Saved in {checkpoint_path}")
+            print("\nStats : ")
+            print(f" --- Wins   : {wins}")
+            print(f" --- Losses : {losses}")
+            print(f"\nTime Taken : \n --- {(time.time() - checkpoint_time):.2f} secs")
+            print("\n---------------------")
+
+            wins = 0
+            losses = 0
+            checkpoint_time = time.time()
+            checkpoint_paths = sorted([os.path.join(weights_dir, f) for f in os.listdir(weights_dir)])
+            # We evaluate the policy once every 10 batches of data.
+            # Evaluation is rather simple: execute the policy without exploration
+            # (take the expected value of the action distribution) for a given
+            # number of steps (1000, which is our ``env`` horizon).
+            # The ``rollout`` method of the ``env`` can take a policy as argument:
+            # it will then execute this policy at each step.
+            with set_exploration_type(ExplorationType.DETERMINISTIC), torch.no_grad():
+                # execute a rollout with the trained policy
+                eval_rollout = env.rollout(1000, policy)
+                logs["eval reward"].append(eval_rollout["next", "reward"].mean().item())
+                logs["eval reward (sum)"].append(
+                    eval_rollout["next", "reward"].sum().item()
+                )
+                eval_str = (
+                    f"eval cumulative reward: {logs['eval reward (sum)'][-1]: 4.4f} "
+                    f"(init: {logs['eval reward (sum)'][0]: 4.4f}), "
+                )
+                del eval_rollout
+        pbar.set_description(", ".join([eval_str, cum_reward_str, lr_str]))
+
+        #TODO: Consider having a scheduler here, for tuning down the learning rate as we go.
