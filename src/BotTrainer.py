@@ -1,3 +1,21 @@
+from torch import multiprocessing as mp
+import torch
+import torch.nn as nn
+from torchrl.envs import EnvBase
+from tensordict import TensorDict
+from torchrl.objectives.ppo import ClipPPOLoss
+from torchrl.objectives.value import GAE
+from torchrl.collectors import SyncDataCollector, MultiaSyncDataCollector
+from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, Unbounded, Bounded, Composite
+from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
+from torchrl.envs import set_exploration_type, ExplorationType, check_env_specs
+from collections import defaultdict
+from tqdm import tqdm
+from src.agent.azalea_agent.azalea_agent import AzaleaAgent
+from agents.MCTSAgent.MCTSAgent import MCTSAgent
+from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
+from src.Move import Move
+from src.Player import Player
 from src.Game import Game
 from src.agent.swapper_agent.swapper_agent import SwapperAgent
 import argparse
@@ -7,30 +25,15 @@ import random
 from src.Colour import Colour
 from src.Hexbot import CNNBot
 from src.CNNAgent import CNNAgent
-from src.Player import Player
-from src.Move import Move
-from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
-from agents.MCTSAgent.MCTSAgent import MCTSAgent
-from src.agent.azalea_agent.azalea_agent import AzaleaAgent
-from tqdm import tqdm
-from collections import defaultdict
-from torchrl.envs import set_exploration_type, ExplorationType, check_env_specs
-from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
-from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, Unbounded, Bounded, Composite
-from torchrl.collectors import SyncDataCollector, MultiaSyncDataCollector
-from torchrl.objectives.value import GAE
-from torchrl.objectives.ppo import ClipPPOLoss
-from tensordict import TensorDict
-from torchrl.envs import EnvBase
-import torch.nn as nn
-import torch
-from torch import multiprocessing as mp
+<< << << < HEAD
+== == == =
+>>>>>> > 9ac09ed(chore: set layer from 4 to 16 -> todo: train)
 mp.set_start_method("spawn", force=True)
 
 
 # Opponent Imports
 
-NUM_LAYERS = 4
+NUM_LAYERS = 16
 
 
 class HexEnv(EnvBase):
