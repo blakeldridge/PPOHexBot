@@ -6,78 +6,10 @@ Run command: python -m test.test_opening_c2
 """
 
 
-@pytest.fixture(scope="module")
-def opening_c2_module():
-    # NOTE: The same OpeningC2 instance will be used for all tests in this file
-    return OpeningC2()
-
-
 @pytest.fixture
 def opening_c2():
     return OpeningC2()
 
-# ==========================================
-
-
-# NOTE: Order matters here because we will be using the same instance of OpeningC2
-# In the form of [opening_c2_module]
-expected_opening_c2_modules = []
-current_opening_c2_module = OpeningC2()
-
-# Make a move
-current_opening_c2_module.best_move(turn=1, opponent_move=None)
-expected_opening_c2_modules.append(current_opening_c2_module)
-
-# # Make a move
-# Swap move
-current_normalised_board_player_1 = current_normalised_board_player_1.set_board_state(
-    2, 0, 0)
-current_normalised_board_player_1 = current_normalised_board_player_1.set_board_state(
-    0, 2, -1)
-current_normalised_board_player_2 = current_normalised_board_player_2.set_board_state(
-    0, 2, 0)
-current_normalised_board_player_2 = current_normalised_board_player_2.set_board_state(
-    2, 0, 1)
-expected_board_states.append(
-    (current_normalised_board_player_1, current_normalised_board_player_2))
-
-# Colours of players are switched
-
-# Make a move
-current_normalised_board_player_1 = current_normalised_board_player_1.set_board_state(
-    7, 5, 1)
-current_normalised_board_player_2 = current_normalised_board_player_2.set_board_state(
-    5, 7, -1)
-expected_board_states.append(
-    (current_normalised_board_player_1, current_normalised_board_player_2))
-
-# Make a move
-current_normalised_board_player_1 = current_normalised_board_player_1.set_board_state(
-    6, 4, -1)
-current_normalised_board_player_2 = current_normalised_board_player_2.set_board_state(
-    4, 6, 1)
-expected_board_states.append(
-    (current_normalised_board_player_1, current_normalised_board_player_2))
-
-# Make a move
-current_normalised_board_player_1 = current_normalised_board_player_1.set_board_state(
-    2, 8, 1)
-current_normalised_board_player_2 = current_normalised_board_player_2.set_board_state(
-    8, 2, -1)
-expected_board_states.append(
-    (current_normalised_board_player_1, current_normalised_board_player_2))
-
-
-test_update_board_state_results = [
-    # In the form of (move_x, move_y, move_colour, new_player_1_colour, new_player_2_colour, new_turn_num, new_board_states)
-    (2, 0, Colour.RED, Colour.RED, Colour.BLUE, 1, expected_board_states[0]),
-    (-1, -1, Colour.BLUE, Colour.BLUE,
-     Colour.RED, 2, expected_board_states[1]),
-    # Colours of players are switched
-    (5, 7, Colour.BLUE, Colour.BLUE, Colour.RED, 3, expected_board_states[2]),
-    (4, 6, Colour.RED, Colour.BLUE, Colour.RED, 4, expected_board_states[3]),
-    (8, 2, Colour.BLUE, Colour.BLUE, Colour.RED, 5, expected_board_states[4])
-]
 
 # ==========================================
 
@@ -90,9 +22,12 @@ test_rotate_cell_results = [
 
 # ==========================================
 
-test_best_move_results = [
-    # In the form of ()
-    ()
+test_best_move_results_follow_not_rotate = [
+    # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
+    (None, 1, (2, 1), True, False),
+    ((2, 1), 2, (3, 7), True, False),
+    ((3, 7), 3, (7, 6), True, False),
+    ((7, 6), 4, (7, 3), True, False)
 ]
 
 # ========================================================
@@ -106,9 +41,14 @@ def test_rotate_cell(opening_c2: OpeningC2, original_coordinates: tuple, expecte
     assert actual_coordinates == expected_coordinates, f"Expect {expected_coordinates} but received: {actual_coordinates}"
 
 
-@pytest.mark.parametrize("", test_best_move_results)
-def test_best_move(opening_c2: OpeningC2):
-    pass
+@pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_follow_not_rotate)
+def test_best_move_follow_not_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
+    actual_best_move = opening_c2.best_move(
+        turn=turn, opponent_move=opponent_move)
+
+    assert actual_best_move == expected_best_move, f"Expect {expected_best_move} but received: {actual_best_move}"
+    assert opening_c2.is_following_opening == expected_is_following_opening, f"Expect {expected_is_following_opening} but received: {opening_c2.is_following_opening}"
+    assert opening_c2.rotate_board == expected_rotate_board, f"Expect {expected_rotate_board} but received: {opening_c2.rotate_board}"
 
 
 if __name__ == "__main__":
