@@ -1,35 +1,37 @@
-from torch import multiprocessing as mp
-mp.set_start_method("spawn", force = True)
-
-import torch
-import torch.nn as nn
-from torchrl.envs import EnvBase
-from tensordict import TensorDict
-from torchrl.objectives.ppo import ClipPPOLoss
-from torchrl.objectives.value import GAE
-from torchrl.collectors import SyncDataCollector, MultiaSyncDataCollector
-from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, Unbounded, Bounded, Composite
-from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
-from torchrl.envs import set_exploration_type, ExplorationType, check_env_specs
-from collections import defaultdict
-from tqdm import tqdm
-from src.agent.azalea_agent.azalea_agent import AzaleaAgent
-from agents.MCTSAgent.MCTSAgent import MCTSAgent
-from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
-from src.Move import Move
-from src.Game import Game 
-from src.CNNAgent import CNNAgent
-from src.Hexbot import CNNBot
-from src.Colour import Colour
-import random
-import os
-import time
+from src.Game import Game
+from src.agent.swapper_agent.swapper_agent import SwapperAgent
 import argparse
+import time
+import os
+import random
+from src.Colour import Colour
+from src.Hexbot import CNNBot
+from src.CNNAgent import CNNAgent
+from src.Player import Player
+from src.Move import Move
+from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
+from agents.MCTSAgent.MCTSAgent import MCTSAgent
+from src.agent.azalea_agent.azalea_agent import AzaleaAgent
+from tqdm import tqdm
+from collections import defaultdict
+from torchrl.envs import set_exploration_type, ExplorationType, check_env_specs
+from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
+from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, Unbounded, Bounded, Composite
+from torchrl.collectors import SyncDataCollector, MultiaSyncDataCollector
+from torchrl.objectives.value import GAE
+from torchrl.objectives.ppo import ClipPPOLoss
+from tensordict import TensorDict
+from torchrl.envs import EnvBase
+import torch.nn as nn
+import torch
+from torch import multiprocessing as mp
+mp.set_start_method("spawn", force=True)
+
 
 # Opponent Imports
-from src.agent.swapper_agent.swapper_agent import SwapperAgent
 
 NUM_LAYERS = 4
+
 
 class HexEnv(EnvBase):
     """
@@ -46,7 +48,7 @@ class HexEnv(EnvBase):
         - Action masking to restrict the policy to legal moves.
     """
 
-    def __init__(self, bot_brain : nn.Module, opponent_brain : nn.Module = None):
+    def __init__(self, bot_brain: nn.Module, opponent_brain: nn.Module = None):
         """
             Initialize the Hex environment, action/observation specs, and default
             game state.
@@ -59,13 +61,17 @@ class HexEnv(EnvBase):
         super().__init__()
         self.num_actions = 121
 
-        self.action_spec = Bounded(low=0,high=self.num_actions,shape=(1,), dtype=torch.long) # This should maybe be an int, if it's just giving indices
+        self.action_spec = Bounded(low=0, high=self.num_actions, shape=(
+            1,), dtype=torch.long)  # This should maybe be an int, if it's just giving indices
         self.observation_spec = Composite(
-            observation = Bounded(low=-1,high=1,shape=(1,11,11), dtype=torch.float32), # Shape of 1,11,11, because we'll be passing boards with only 1 channel (for the CNN)
-            mask = Unbounded(shape=(self.num_actions,),dtype=torch.bool))        
-        self.reward_spec = Bounded(shape=(1,),low=-1,high=1,dtype=torch.float32)
+            # Shape of 1,11,11, because we'll be passing boards with only 1 channel (for the CNN)
+            observation=Bounded(
+                low=-1, high=1, shape=(1, 11, 11), dtype=torch.float32),
+            mask=Unbounded(shape=(self.num_actions,), dtype=torch.bool))
+        self.reward_spec = Bounded(
+            shape=(1,), low=-1, high=1, dtype=torch.float32)
         self.done_spec = Bounded(low=0, high=1, shape=(1,), dtype=torch.bool)
-        
+
         self.board = None
         self.opp_move = None
         self.bot_brain = bot_brain
@@ -77,7 +83,7 @@ class HexEnv(EnvBase):
             self.opponent_probs = [0.7, 0.3]
         else:
             self.opponent_probs = [0.3, 0.7]
-        
+
         # internal flag not strictly required, but keep track if a terminal
         # return has just been produced. We also proactively reinitialise
         # the game after producing a terminal return to avoid the collector
@@ -85,7 +91,7 @@ class HexEnv(EnvBase):
         self._just_ended = False
         # check_env_specs(self) # TODO: Comment this out when actually running training. Currently there's a flaky bug in here where our agent makes invalid moves, because it's just a random rollout for this, so it doesn't affect actual running.
         self.__handle_game_initialisation()
-        
+
     def _set_seed(self, seed):
         # Empty function required for EnvBase
         pass
@@ -109,17 +115,18 @@ class HexEnv(EnvBase):
         """
         # Set up previous checkpoint for opponent bot brain (when self-playing)
         self.is_p1 = random.choice([True, False])
-        opponent = random.choices(self.opponents, weights=self.opponent_probs, k=1)[0]
+        opponent = random.choices(
+            self.opponents, weights=self.opponent_probs, k=1)[0]
         opp_colour = Colour.BLUE if self.is_p1 else Colour.RED
         our_colour = Colour.opposite(opp_colour)
-        
+
         if opponent == '16-layer':
             if len(checkpoint_paths_16) <= 1:
                 opp_brain = self.bot_brain
             else:
                 opp_model_path = random.choice(checkpoint_paths_16[-10:-1])
                 opp_brain = CNNBot(16, opp_model_path).get_model()
-            
+
             # print(f"Playing against : {opp_model_path}")
             opp_brain.to(device)
             opp_player = CNNAgent(opp_colour, opp_brain, device)
@@ -129,7 +136,7 @@ class HexEnv(EnvBase):
             else:
                 opp_model_path = random.choice(checkpoint_paths_4[-10:-1])
                 opp_brain = CNNBot(4, opp_model_path).get_model()
-            
+
             # print(f"Playing against : {opp_model_path}")
             opp_brain.to(device)
             opp_player = CNNAgent(opp_colour, opp_brain, device)
@@ -139,21 +146,22 @@ class HexEnv(EnvBase):
             opp_player = MCTSAgent(colour=opp_colour)
         elif opponent == 'minimax':
             opp_player = MinimaxAgent(colour=opp_colour)
-            
-            
+
         # Check whether we are player 1 or 2 for this game
         if not self.is_p1:
-            self.game = Game(player1=opp_player, player2=CNNAgent(our_colour, self.bot_brain, device))
-            # self.game = Game(player1=SwapperAgent(Colour.RED), player2=CNNAgent(Colour.BLUE, self.bot_brain, device))
-            
-            # Play Opponent move first (before _step)
-            self.learning_agent = self.game.player2
+            self.game = Game(player1=Player(name="player_1", agent=opp_player), player2=Player(
+                name="player_2", agent=CNNAgent(our_colour, self.bot_brain, device)))
+            # self.game = Game(player1=Player(name="player_1", agent=SwapperAgent(Colour.RED)), player2=Player(name="player_2", agent=CNNAgent(Colour.BLUE, self.bot_brain, device)))
 
-            our_player, opp_player = self.__get_player()
+            # Play Opponent move first (before _step)
+            self.learning_agent = self.game.player2.agent
+
+            our_player, opp_player = self.__get_agents()
             normal_board = our_player.normal_board
-            
+
             # Opponent move
-            opp_move = opp_player.make_move(self.game.turn, self.game.board, None)
+            opp_move = opp_player.make_move(
+                self.game.turn, self.game.board, None)
             self.opp_move = opp_move
 
             # Keep internal board state updated
@@ -162,22 +170,24 @@ class HexEnv(EnvBase):
             if self.game.is_valid_move(opp_move, self.game.turn, self.game.board):
                 self.game._make_move(opp_move)
                 # Ensure game variables are updated
-                self.game.current_player = Colour.opposite(self.game.current_player)
+                self.game.current_player = Colour.opposite(
+                    self.game.current_player)
             else:
                 raise ValueError("Opponent agent generated an invalid move.")
 
             # increment after to stop swap move issue
             self.game._turn += 1
         else:
-            self.game = Game(player1=CNNAgent(our_colour,self.bot_brain, device), player2=opp_player)
-            # self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain, device), player2=SwapperAgent(Colour.BLUE))
-            self.learning_agent = self.game.player1
-            
+            self.game = Game(player1=Player(name="player_1", agent=CNNAgent(
+                our_colour, self.bot_brain, device)), player2=Player(name="player_2", agent=opp_player))
+            # self.game = Game(player1=Player(name="player_1", agent=CNNAgent(Colour.RED,self.bot_brain, device)), player2=Player(name="player_2", agent=SwapperAgent(Colour.BLUE)))
+            self.learning_agent = self.game.player1.agent
+
         normal_board = self.learning_agent.normal_board
         self.all_indices = torch.tensor(range(self.num_actions))
         self.move_list = normal_board.cell_id_to_coordinates(self.all_indices)
-    
-    def _reset(self, td : TensorDict):
+
+    def _reset(self, td: TensorDict):
         """
             Reset the environment to a new game.
 
@@ -198,30 +208,30 @@ class HexEnv(EnvBase):
         # self.__handle_game_initialisation() # We're gonna try sticking this inside the step function stuff now. It's stupid, but we'll see.
 
         # Reset game information
-        our_player, _ = self.__get_player()
+        our_player, _ = self.__get_agents()
         normal_board = our_player.normal_board
         moves_validity = normal_board.is_valid_move_core(self.move_list)
 
         return TensorDict({
-            "observation": normal_board.board.clone() ,
-            "mask" : moves_validity.clone(),
+            "observation": normal_board.board.clone(),
+            "mask": moves_validity.clone(),
             "done": torch.tensor([False]),
             "terminated": torch.tensor([False])
         }, []).to(device)
-    
-    def __get_player(self):
+
+    def __get_agents(self) -> tuple:
         """
         Return references to the agent and opponent.
 
-        :returns tuple(Player, Player):
+        :returns tuple(AgentBase, AgentBase):
             (our_player, opp_player) in that order.
         """
 
-        our_player = self.game.player1 if self.is_p1 else self.game.player2 
+        our_player = self.game.player1 if self.is_p1 else self.game.player2
         opp_player = self.game.player2 if self.is_p1 else self.game.player1
-        return our_player, opp_player
+        return our_player.agent, opp_player.agent
 
-    def _step(self, td : TensorDict):
+    def _step(self, td: TensorDict):
         """
             Execute one environment step given an agent action.
 
@@ -251,28 +261,28 @@ class HexEnv(EnvBase):
         # Extract move taken by our policy
         if torch.equal(td['done'], torch.tensor([True]).to(device)):
             print("Done is true for some reason")
-        
+
         action = td["action"]
         if action is None:
             raise RuntimeError("Policy returned no 'action' in step() call.")
-        
-        our_player, opp_player = self.__get_player()
+
+        our_player, opp_player = self.__get_agents()
 
         # Game starts from turn 1, so increment turn before each move
         self.game._turn += 1
         normal_board = our_player.normal_board
-        
+
         chosen_index = action
 
         # # TODO: Find out if there's a flaky bug here where it just picks an invalid move, even though the mask says that it's False, so shouldn't pick it.
         # # Agent move
-        chosen_index = chosen_index.reshape(1,1)
+        chosen_index = chosen_index.reshape(1, 1)
         coordinates = normal_board.cell_id_to_coordinates(chosen_index)
         coordinates = torch.squeeze(coordinates)
         move = Move(coordinates[0].item(), coordinates[1].item())
 
         # move = our_player.make_move(self.game.turn, self.game.board, self.opp_move)
-        
+
         # Keep internal board state updated
         # board = normal_board.board.clone().to(device)
         # if not torch.equal(td['observation'],board):
@@ -280,25 +290,27 @@ class HexEnv(EnvBase):
         #     print(board)
         #     print(self.game.board.print_board())
         #     print(td['observation'] == board)
-        
+
         # if not normal_board.is_valid_move(move):
         #     print(td['observation'])
         #     print(board)
         #     print(td['observation'] == board)
-        #DEBUGGING
-        
+        # DEBUGGING
+
         normal_board.update_board_state(move, our_player.colour)
-        
+
         if self.game.is_valid_move(move, self.game._turn, self.game._board):
             self.game._make_move(move)
             # Ensure game variables are updated
-            self.game.current_player = Colour.opposite(self.game.current_player)
+            self.game.current_player = Colour.opposite(
+                self.game.current_player)
         else:
-            raise ValueError("our agent's move was invalid according to the game")
-        
+            raise ValueError(
+                "our agent's move was invalid according to the game")
+
         # Create mask for valid-only moves
         moves_validity = normal_board.is_valid_move_core(self.move_list)
-        
+
         # Check win/draw
         won = self.game.board.has_ended(our_player.colour)
         if won:
@@ -306,34 +318,34 @@ class HexEnv(EnvBase):
             # print(self.game.board.print_board())
             wins += 1
             ret = TensorDict({
-                    "observation": normal_board.board.clone() ,
-                    "mask": moves_validity.clone(),
-                    "reward": torch.tensor([1.0]),
-                    "done": torch.tensor([True]),
-                    "terminated": torch.tensor([True])
-                }, [])
+                "observation": normal_board.board.clone(),
+                "mask": moves_validity.clone(),
+                "reward": torch.tensor([1.0]),
+                "done": torch.tensor([True]),
+                "terminated": torch.tensor([True])
+            }, [])
             # Reinitialise internal game state so the env is ready if _step
             # is (incorrectly) called again before a reset by the collector.
             self.__handle_game_initialisation()
-            
+
             return ret.to(device)
 
         # Opponent move
         self.game._turn += 1
-        opp_move = opp_player.make_move(self.game.turn,self.game.board, move)
+        opp_move = opp_player.make_move(self.game.turn, self.game.board, move)
         self.opp_move = opp_move
 
-        
         # Keep internal board state updated
         normal_board.update_board_state(opp_move, opp_player.colour)
 
         if self.game.is_valid_move(opp_move, self.game.turn, self.game.board):
             self.game._make_move(opp_move)
             # Ensure game variables are updated
-            self.game.current_player = Colour.opposite(self.game.current_player)
+            self.game.current_player = Colour.opposite(
+                self.game.current_player)
         else:
             raise ValueError("Opponent agent generated an invalid move.")
-        
+
         moves_validity = normal_board.is_valid_move_core(self.move_list)
         lost = self.game.board.has_ended(opp_player.colour)
 
@@ -363,11 +375,11 @@ class HexEnv(EnvBase):
                 "terminated": torch.tensor([False])
             }, []).to(device)
 
-if __name__=="__main__":
+
+if __name__ == "__main__":
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
-
 
     # Argument parser to get checkpoint paths
     parser = argparse.ArgumentParser(
@@ -384,7 +396,7 @@ if __name__=="__main__":
     args = parser.parse_args()
 
     # Wrap bot into callable policy
-    bot_brain = CNNBot(NUM_LAYERS, args.modelPath).get_model() 
+    bot_brain = CNNBot(NUM_LAYERS, args.modelPath).get_model()
     bot_brain.to(device)
 
     if args.modelPath:
@@ -395,15 +407,19 @@ if __name__=="__main__":
     val_net = bot_brain.get_value_operator()
     policy = bot_brain.get_policy_operator()
 
-    weights_dir_4 =  os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"../data/model-4"))
+    weights_dir_4 = os.path.normpath(os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "../data/model-4"))
     os.makedirs(weights_dir_4, exist_ok=True)
 
-    checkpoint_paths_4 = sorted([os.path.join(weights_dir_4, f) for f in os.listdir(weights_dir_4)])
+    checkpoint_paths_4 = sorted(
+        [os.path.join(weights_dir_4, f) for f in os.listdir(weights_dir_4)])
 
-    weights_dir_16 =  os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"../data/model-16"))
+    weights_dir_16 = os.path.normpath(os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "../data/model-16"))
     os.makedirs(weights_dir_16, exist_ok=True)
 
-    checkpoint_paths_16 = sorted([os.path.join(weights_dir_16, f) for f in os.listdir(weights_dir_16)])
+    checkpoint_paths_16 = sorted(
+        [os.path.join(weights_dir_16, f) for f in os.listdir(weights_dir_16)])
 
     wins = 0
     losses = 0
@@ -413,15 +429,15 @@ if __name__=="__main__":
     print("value net device:", next(val_net.parameters()).device)
 
     # PPO Loss
-    gamma = 0.99 
-    lmbda = 0.95  
+    gamma = 0.99
+    lmbda = 0.95
     frames_per_batch = 100
-    num_batches = 1000 # 10,000 seems excessive
+    num_batches = 1000  # 10,000 seems excessive
     total_frames = frames_per_batch * num_batches
-    num_epochs=3
+    num_epochs = 3
     sub_batch_size = 200
-    max_grad_norm =0.5
-    learning_rate = 3e-4 
+    max_grad_norm = 0.5
+    learning_rate = 3e-4
     critic_coeff = 0.1
     entropy_bonus = 0.01
     clip_epsilon = 0.02
@@ -447,11 +463,11 @@ if __name__=="__main__":
     # Create hex environment
     env = HexEnv(bot_brain=bot_brain)
     env.to(device)
-    create_env = lambda : HexEnv(bot_brain=bot_brain)
+    def create_env(): return HexEnv(bot_brain=bot_brain)
 
     # TODO Change to MultiSyncDataCollector or MutiaSyncDataCollector for multiprocessing
     collector = SyncDataCollector(
-        create_env_fn =env,
+        create_env_fn=env,
         policy=policy,
         frames_per_batch=frames_per_batch,
         total_frames=total_frames,
@@ -459,11 +475,11 @@ if __name__=="__main__":
         storing_device=device,
         policy_device=device,
         env_device=device
-        #update_at_each_batch=True
+        # update_at_each_batch=True
     )
 
     rb = TensorDictReplayBuffer(
-        storage=LazyMemmapStorage(frames_per_batch), 
+        storage=LazyMemmapStorage(frames_per_batch),
         sampler=SamplerWithoutReplacement
     )
 
@@ -486,28 +502,28 @@ if __name__=="__main__":
             tensordict_data = tensordict_data.to(device)
             adv(tensordict_data)
             advantages = tensordict_data.get("advantage")
-            
+
             # This scales it to a normalised distrubtion, which might help
             # if advantages is not None and advantages.numel() > 1:
             #     advantages = (advantages - advantages.mean()) / (advantages.std() + 1e-8)
             #     advantages = torch.clamp(advantages, -5.0, 5.0) # If it's 5 stds out, then it's just crazy.
             #     tensordict_data.set("advantage", advantages)
-            
+
             data_view = tensordict_data.reshape(-1)
             rb.extend(data_view)
 
             for k in range(frames_per_batch // sub_batch_size):
                 subdata = rb.sample(sub_batch_size)
-                
+
                 # if "action_log_prob" in subdata.keys():
                 #     subdata.set("action_log_prob", subdata.get("action_log_prob").detach().clone().to(torch.float32))
-                
+
                 # # also detach any stored logits/probs
                 # if "probs" in subdata.keys():
                 #     subdata.set("probs", subdata.get("probs").detach().clone().to(torch.float32))
-                
+
                 loss_vals = loss_module(subdata.to(device))
-                
+
                 loss_value = (
                     loss_vals["loss_objective"]
                     + loss_vals["loss_critic"]
@@ -515,12 +531,13 @@ if __name__=="__main__":
                 )
 
                 # print(f"sub batch {k+1}: all the losses : \n{loss_vals['loss_objective']=}\n{loss_vals['loss_critic']=}\n{loss_vals['loss_entropy']=}\nOverall Loss: {loss_value}")
-                
-                optimizer.zero_grad()
-                loss_value.backward()  
 
-                torch.nn.utils.clip_grad_norm_(bot_brain.parameters(), max_grad_norm)
-                optimizer.step() 
+                optimizer.zero_grad()
+                loss_value.backward()
+
+                torch.nn.utils.clip_grad_norm_(
+                    bot_brain.parameters(), max_grad_norm)
+                optimizer.step()
 
         logs["reward"].append(tensordict_data["next", "reward"].mean().item())
         pbar.update(tensordict_data.numel())
@@ -542,18 +559,22 @@ if __name__=="__main__":
             print("\n\n\n\n--- SAVING MODULE ---\n")
             checkpoint_path = f"{weights_dir}/checkpoint_{(current_checkpoint):03d}.pth"
             torch.save(bot_brain.to("cpu").state_dict(), checkpoint_path)
-            bot_brain.to(device) # Put it back on cuda after saving it in the more readable format.
-            print(f"Batches {i + 1} / {num_batches} :\n --- Weights Saved in {checkpoint_path}")
+            # Put it back on cuda after saving it in the more readable format.
+            bot_brain.to(device)
+            print(
+                f"Batches {i + 1} / {num_batches} :\n --- Weights Saved in {checkpoint_path}")
             print("\nStats : ")
             print(f" --- Wins   : {wins}")
             print(f" --- Losses : {losses}")
-            print(f"\nTime Taken : \n --- {(time.time() - checkpoint_time):.2f} secs")
+            print(
+                f"\nTime Taken : \n --- {(time.time() - checkpoint_time):.2f} secs")
             print("\n---------------------")
 
             wins = 0
             losses = 0
             checkpoint_time = time.time()
-            checkpoint_paths = sorted([os.path.join(weights_dir, f) for f in os.listdir(weights_dir)])
+            checkpoint_paths = sorted(
+                [os.path.join(weights_dir, f) for f in os.listdir(weights_dir)])
             # We evaluate the policy once every 10 batches of data.
             # Evaluation is rather simple: execute the policy without exploration
             # (take the expected value of the action distribution) for a given
@@ -563,7 +584,8 @@ if __name__=="__main__":
             with set_exploration_type(ExplorationType.DETERMINISTIC), torch.no_grad():
                 # execute a rollout with the trained policy
                 eval_rollout = env.rollout(1000, policy)
-                logs["eval reward"].append(eval_rollout["next", "reward"].mean().item())
+                logs["eval reward"].append(
+                    eval_rollout["next", "reward"].mean().item())
                 logs["eval reward (sum)"].append(
                     eval_rollout["next", "reward"].sum().item()
                 )
@@ -574,4 +596,4 @@ if __name__=="__main__":
                 del eval_rollout
         pbar.set_description(", ".join([eval_str, cum_reward_str, lr_str]))
 
-        #TODO: Consider having a scheduler here, for tuning down the learning rate as we go.
+        # TODO: Consider having a scheduler here, for tuning down the learning rate as we go.

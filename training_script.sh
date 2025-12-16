@@ -33,7 +33,7 @@ echo "===================================================="
 
 echo "===================================================="
 echo "Running python -m src.BotTrainer ..."
-python -m src.BotTrainer --modelPath data/hex_bot/checkpoint_379.pth
+python -m src.BotTrainer
 echo "===================================================="
 
 echo "Job finishes running ..."
