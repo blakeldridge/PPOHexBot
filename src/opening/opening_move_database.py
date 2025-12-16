@@ -4,8 +4,8 @@ class OpeningMoveDatabase:
         self.is_following_opening = True
         self.opening_moves = None
 
-        self.row_num = 11
-        self.column_num = 11
+        self.row_num = row_num
+        self.column_num = column_num
 
     def rotate_cell(self, coordinates: tuple) -> tuple:
         """
