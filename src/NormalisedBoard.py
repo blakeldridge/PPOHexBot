@@ -94,7 +94,7 @@ class NormalisedBoard:
 
     def get_best_valid_move(self, move_probabilities: torch.Tensor) -> Move:
         """
-        If we are red, don't rotate. If we are blue, rotate. 
+        If we are red, don't rotate. If we are blue, rotate.
 
         :param move_probabilities: A list of softmax probabilities of the moves (including invalid moves)
             - Go in the order [0, 0], [0, 1], [0, 2], ..., [0, 10], [1, 0], [1, 1], ...
@@ -166,7 +166,7 @@ class NormalisedBoard:
             # No need transformation
             normalised_xs = xs
             normalised_ys = ys
-        else:   
+        else:
             raise Exception(f"Invalid our_colour: {self.__our_colour}")
 
         # A tensor of boolean values -> can be used to index another tensor (all values with True-index will be selected)
@@ -206,12 +206,12 @@ class NormalisedBoard:
         # bool() is used here just in case move_validity is a PyTorch bool type instead of Python native type
         return bool(move_validity)
 
-
     """returns the board as a tensor of shape (1,11,11). The leading 1 is unsqueezed, for the sake of being an input channel, when passing into the CNN
         """
     @property
     def board(self):
-        return self.__board.unsqueeze(0) # Need to unsqueeze it once for number of channels. There's only 1 channel though, so it looks stupid
+        # Need to unsqueeze it once for number of channels. There's only 1 channel though, so it looks stupid
+        return self.__board.unsqueeze(0)
 
     @property
     def last_move(self) -> Move:
@@ -265,7 +265,8 @@ class NormalisedBoard:
         # TODO: Maybe some days later, I will have the time to understand this work but not return copy.deepcopy(self) after modifying self.__board
         new_board = copy.deepcopy(self)
 
-        new_board.board[normalised_y][normalised_x] = value
+        # Board has been unsqueezed so we need the 0
+        new_board.board[0][normalised_y][normalised_x] = value
 
         return new_board
 
