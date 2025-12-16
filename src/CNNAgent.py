@@ -55,7 +55,6 @@ class CNNAgent(AgentBase):
         """Makes a move based on the current board state."""
 
         if opp_move:
-            # Don't need to unsqueeze it anymore, because I do that in the board getter.
             self.normal_board.update_board_state(
                 opp_move, Colour.RED if self.colour == Colour.BLUE else Colour.BLUE)
 
