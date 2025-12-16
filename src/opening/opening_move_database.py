@@ -1,8 +1,11 @@
 class OpeningMoveDatabase:
-    def __init__(self):
+    def __init__(self, row_num=11, column_num=11):
         self.rotate_board = False
         self.is_following_opening = True
         self.opening_moves = None
+
+        self.row_num = 11
+        self.column_num = 11
 
     def best_move(self, turn: int, opponent_move: tuple) -> tuple | None:
         """
