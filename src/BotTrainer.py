@@ -15,6 +15,7 @@ from collections import defaultdict
 from tqdm import tqdm
 from src.agent.azalea_agent.azalea_agent import AzaleaAgent
 from agents.MCTSAgent.MCTSAgent import MCTSAgent
+from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
 from src.Move import Move
 from src.Game import Game 
 from src.CNNAgent import CNNAgent
@@ -100,7 +101,7 @@ class HexEnv(EnvBase):
         """
         # Set up previous checkpoint for opponent bot brain (when self-playing)
         self.is_p1 = random.choice([True, False])
-        opponent = random.choice(['self']) # Should add options for MCTS, maybe minimax, and maybe Azalea if we can get a version that runs faster.
+        opponent = random.choice(['mcts']) # Should add options for MCTS, maybe minimax, and maybe Azalea if we can get a version that runs faster.
         opp_player = None
         opp_colour = Colour.BLUE if self.is_p1 else Colour.RED
         our_colour = Colour.opposite(opp_colour)
@@ -119,6 +120,8 @@ class HexEnv(EnvBase):
             opp_player = AzaleaAgent(colour=opp_colour)
         elif opponent == 'mcts':
             opp_player = MCTSAgent(colour=opp_colour)
+        elif opponent == 'minimax':
+            opp_player = MinimaxAgent(colour=opp_colour)
             
             
         # Check whether we are player 1 or 2 for this game
