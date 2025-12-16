@@ -436,7 +436,7 @@ if __name__ == "__main__":
     # PPO Loss
     gamma = 0.99
     lmbda = 0.95
-    frames_per_batch = 100
+    frames_per_batch = 2000
     num_batches = 1000  # 10,000 seems excessive
     total_frames = frames_per_batch * num_batches
     num_epochs = 3
