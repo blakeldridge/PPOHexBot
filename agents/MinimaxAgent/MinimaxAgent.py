@@ -4,6 +4,7 @@ from src.Move import Move
 from src.Board import Board
 from src.Game import logger
 from src.Tile import Tile
+import random
 
 class MinimaxAgent(AgentBase):
     """
@@ -17,18 +18,17 @@ class MinimaxAgent(AgentBase):
         self.firstTurn = True
 
     def make_move(self, turn, board, opp_move):
-        swapPos = None
+        swap = None
         if self.firstTurn:
             self.firstTurn = False
-            if opp_move is not None:
-                swapPos = opp_move
-        score, move = self.alphaBeta(board, self.max_depth, -(float("inf")), float("inf"), True, self.colour, swapPos)
-        if swapPos is not None:
-            if move[0] == swapPos.x and move[1] == swapPos.y:
-                return Move(-1,-1)
-        return Move(move[0], move[1])
+            swap = random.choice([True,False])
+        if swap:
+            return Move(-1,-1)
+        else:
+            score, move = self.alphaBeta(board, self.max_depth, -(float("inf")), float("inf"), True, self.colour, swapPos)
+            return Move(move[0], move[1])
 
-    def alphaBeta(self, board: Board, depth, alpha, beta, maximizing, colour, swapPos = None):
+    def alphaBeta(self, board: Board, depth, alpha, beta, maximizing, colour):
         if depth == 0 or board.has_ended(Colour.RED) or board.has_ended(Colour.BLUE):
             return self.eval(board, colour), None
         
@@ -44,10 +44,7 @@ class MinimaxAgent(AgentBase):
             for move in moves:
                 board.tiles[move[0]][move[1]] = Tile(move[0],move[1],colour)
                 score, _ = self.alphaBeta(board, depth-1, alpha, beta, False, self.opposite(colour))
-                if swapPos:
-                    board.tiles[move[0]][move[1]] = Tile(move[0],move[1],self.opposite(colour))
-                else:
-                    board.tiles[move[0]][move[1]] = Tile(move[0],move[1])
+                board.tiles[move[0]][move[1]] = Tile(move[0],move[1])
 
                 if score > value:
                     value = score
@@ -80,13 +77,11 @@ class MinimaxAgent(AgentBase):
         else:
             return Colour.RED
         
-    def getMoves(self, board: Board, swapPos = None):
+    def getMoves(self, board: Board):
         """
         Don't think there is a way to get moves so just brute forcing it.
         """
         moves = []
-        if swapPos:
-            moves.append((swapPos.x, swapPos.y))
         for i in range(0, board.size):
             for j in range(0, board.size):
                 if board.tiles[i][j].colour == None:

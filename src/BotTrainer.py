@@ -101,7 +101,7 @@ class HexEnv(EnvBase):
         """
         # Set up previous checkpoint for opponent bot brain (when self-playing)
         self.is_p1 = random.choice([True, False])
-        opponent = random.choice(['minimax']) # Should add options for MCTS, maybe minimax, and maybe Azalea if we can get a version that runs faster.
+        opponent = random.choice(['mcts']) # Should add options for MCTS, maybe minimax, and maybe Azalea if we can get a version that runs faster.
         opp_player = None
         opp_colour = Colour.BLUE if self.is_p1 else Colour.RED
         our_colour = Colour.opposite(opp_colour)
