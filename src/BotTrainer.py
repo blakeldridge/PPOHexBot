@@ -7,6 +7,7 @@ import random
 from src.Colour import Colour
 from src.Hexbot import CNNBot
 from src.CNNAgent import CNNAgent
+from src.Player import Player
 from src.Move import Move
 from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
 from agents.MCTSAgent.MCTSAgent import MCTSAgent
@@ -148,12 +149,12 @@ class HexEnv(EnvBase):
 
         # Check whether we are player 1 or 2 for this game
         if not self.is_p1:
-            self.game = Game(player1=opp_player, player2=CNNAgent(
-                our_colour, self.bot_brain, device))
-            # self.game = Game(player1=SwapperAgent(Colour.RED), player2=CNNAgent(Colour.BLUE, self.bot_brain, device))
+            self.game = Game(player1=Player(name="player_1", agent=opp_player), player2=Player(
+                name="player_2", agent=CNNAgent(our_colour, self.bot_brain, device)))
+            # self.game = Game(player1=Player(name="player_1", agent=SwapperAgent(Colour.RED)), player2=Player(name="player_2", agent=CNNAgent(Colour.BLUE, self.bot_brain, device)))
 
             # Play Opponent move first (before _step)
-            self.learning_agent = self.game.player2
+            self.learning_agent = self.game.player2.agent
 
             our_player, opp_player = self.__get_agents()
             normal_board = our_player.normal_board
@@ -177,10 +178,10 @@ class HexEnv(EnvBase):
             # increment after to stop swap move issue
             self.game._turn += 1
         else:
-            self.game = Game(player1=CNNAgent(
-                our_colour, self.bot_brain, device), player2=opp_player)
-            # self.game = Game(player1=CNNAgent(Colour.RED,self.bot_brain, device), player2=SwapperAgent(Colour.BLUE))
-            self.learning_agent = self.game.player1
+            self.game = Game(player1=Player(name="player_1", agent=CNNAgent(
+                our_colour, self.bot_brain, device)), player2=Player(name="player_2", agent=opp_player))
+            # self.game = Game(player1=Player(name="player_1", agent=CNNAgent(Colour.RED,self.bot_brain, device)), player2=Player(name="player_2", agent=SwapperAgent(Colour.BLUE)))
+            self.learning_agent = self.game.player1.agent
 
         normal_board = self.learning_agent.normal_board
         self.all_indices = torch.tensor(range(self.num_actions))
@@ -218,17 +219,17 @@ class HexEnv(EnvBase):
             "terminated": torch.tensor([False])
         }, []).to(device)
 
-    def __get_agents(self):
+    def __get_agents(self) -> tuple:
         """
         Return references to the agent and opponent.
 
-        :returns tuple(Player, Player):
+        :returns tuple(AgentBase, AgentBase):
             (our_player, opp_player) in that order.
         """
 
         our_player = self.game.player1 if self.is_p1 else self.game.player2
         opp_player = self.game.player2 if self.is_p1 else self.game.player1
-        return our_player, opp_player
+        return our_player.agent, opp_player.agent
 
     def _step(self, td: TensorDict):
         """
