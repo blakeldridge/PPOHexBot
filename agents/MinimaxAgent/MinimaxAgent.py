@@ -25,7 +25,7 @@ class MinimaxAgent(AgentBase):
         if swap:
             return Move(-1,-1)
         else:
-            score, move = self.alphaBeta(board, self.max_depth, -(float("inf")), float("inf"), True, self.colour, swapPos)
+            score, move = self.alphaBeta(board, self.max_depth, -(float("inf")), float("inf"), True, self.colour)
             return Move(move[0], move[1])
 
     def alphaBeta(self, board: Board, depth, alpha, beta, maximizing, colour):
