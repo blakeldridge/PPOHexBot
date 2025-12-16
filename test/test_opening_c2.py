@@ -7,8 +7,17 @@ Run command: python -m test.test_opening_c2
 
 
 @pytest.fixture
-def opening_c2():
-    return OpeningC2()
+def opening_c2(request):
+    """
+    Same instance for all test cases in the same unit test
+    Difference instances for test cases in different unit tests
+    """
+    parent = request.node.parent
+
+    if not hasattr(parent, "_opening_c2"):
+        parent._opening_c2 = OpeningC2()
+
+    return parent._opening_c2
 
 
 # ==========================================
@@ -40,6 +49,7 @@ test_best_move_results_follow_rotate = [
 
 test_best_move_results_not_follow_start_not_rotate = [
     # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
+    # Stop follow opening
     (None, 1, (3, 1), False, False),
     (None, 2, (3, 7), False, False),
     (None, 3, (7, 6), False, False),
@@ -48,25 +58,28 @@ test_best_move_results_not_follow_start_not_rotate = [
 
 test_best_move_results_not_follow_start_rotate = [
     # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
-    (None, 1, (7, 9), False, False),
-    (None, 2, (7, 3), False, False),
-    (None, 3, (3, 4), False, False),
-    (None, 4, (3, 7), False, False)
+    # Stop follow opening
+    (None, 1, (7, 9), False, True),
+    (None, 2, (7, 3), False, True),
+    (None, 3, (3, 4), False, True),
+    (None, 4, (3, 7), False, True)
 ]
 
 test_best_move_results_not_follow_middle_not_rotate = [
     # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
     (None, 1, (2, 1), True, False),
     ((2, 1), 2, (3, 7), True, False),
+    # Stop follow opening
     ((4, 7), 3, None, False, False),
     ((7, 6), 4, (7, 3), False, False)
 ]
 
 test_best_move_results_not_follow_middle_rotate = [
     # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
-    ((8, 9), 2, (7, 3), True, False),
-    ((6, 3), 3, None, False, False),
-    ((3, 4), 4, (3, 7), False, False)
+    ((8, 9), 2, (7, 3), True, True),
+    # Stop follow opening
+    ((6, 3), 3, None, False, True),
+    ((3, 4), 4, (3, 7), False, True)
 ]
 
 # ========================================================
@@ -92,6 +105,10 @@ def test_best_move_follow_not_rotate(opening_c2: OpeningC2, opponent_move, turn,
 
 @pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_follow_rotate)
 def test_best_move_follow_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
+    if turn == 2:
+        # Simulate that first move has set rotate_board = True
+        opening_c2.rotate_board = True
+
     actual_best_move = opening_c2.best_move(
         turn=turn, opponent_move=opponent_move)
 
@@ -114,6 +131,10 @@ def test_best_move_not_follow_start_not_rotate(opening_c2: OpeningC2, opponent_m
 @pytest.mark.skip("Not finished")
 @pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_not_follow_start_rotate)
 def test_best_move_not_follow_start_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
+    if turn == 2:
+        # Simulate that first move has set rotate_board = True
+        opening_c2.rotate_board = True
+
     actual_best_move = opening_c2.best_move(
         turn=turn, opponent_move=opponent_move)
 
@@ -136,6 +157,10 @@ def test_best_move_not_follow_middle_not_rotate(opening_c2: OpeningC2, opponent_
 @pytest.mark.skip("Not finished")
 @pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_not_follow_middle_rotate)
 def test_best_move_not_follow_middle_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
+    if turn == 2:
+        # Simulate that first move has set rotate_board = True
+        opening_c2.rotate_board = True
+
     actual_best_move = opening_c2.best_move(
         turn=turn, opponent_move=opponent_move)
 
