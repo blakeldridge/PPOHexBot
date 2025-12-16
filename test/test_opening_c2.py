@@ -112,6 +112,7 @@ def test_best_move_follow_rotate(opening_c2: OpeningC2, opponent_move, turn, exp
     if turn == 2:
         # Simulate that first move has set rotate_board = True
         opening_c2.rotate_board = True
+        opening_c2.is_following_opening = True
 
     actual_best_move = opening_c2.best_move(
         turn=turn, opponent_move=opponent_move)
@@ -143,6 +144,7 @@ def test_best_move_not_follow_start_rotate(opening_c2: OpeningC2, opponent_move,
     if turn == 2:
         # Simulate that first move has set rotate_board = True
         opening_c2.rotate_board = True
+        opening_c2.is_following_opening = True
 
     actual_best_move = opening_c2.best_move(
         turn=turn, opponent_move=opponent_move)
@@ -175,6 +177,7 @@ def test_best_move_not_follow_middle_rotate(opening_c2: OpeningC2, opponent_move
     if turn == 2:
         # Simulate that first move has set rotate_board = True
         opening_c2.rotate_board = True
+        opening_c2.is_following_opening = True
 
     actual_best_move = opening_c2.best_move(
         turn=turn, opponent_move=opponent_move)
