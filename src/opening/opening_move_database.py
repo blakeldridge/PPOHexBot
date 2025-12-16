@@ -7,6 +7,12 @@ class OpeningMoveDatabase:
         self.row_num = 11
         self.column_num = 11
 
+    def rotate_board(self, coordinates: tuple) -> tuple:
+        """
+        Rotate coordinate
+        """
+        return ((self.column_num - 1) - coordinates[0], (self.row_num - 1) - coordinates[1])
+
     def best_move(self, turn: int, opponent_move: tuple) -> tuple | None:
         """
         Get the next best move according to the opening
@@ -17,6 +23,11 @@ class OpeningMoveDatabase:
         """
         if not opponent_move is None:
             assert turn > 1, f"Invalid turn number (expect > 1 because opponent move has been provided): {turn}"
+
+        if turn == 2:
+            # Check if we need to rotate board
+            # TODO: Update
+            pass
 
         if self.opening_moves is None:
             # Should not happen -> wrong configuration of child class
