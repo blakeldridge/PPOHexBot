@@ -1,4 +1,4 @@
-from src.opening_move_database import OpeningMoveDatabase
+from src.opening.opening_move_database import OpeningMoveDatabase
 
 
 class OpeningA2(OpeningMoveDatabase):
