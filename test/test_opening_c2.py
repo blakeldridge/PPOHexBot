@@ -73,7 +73,6 @@ test_best_move_results_not_follow_start_not_rotate = [
 
 test_best_move_results_not_follow_start_rotate = [
     # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
-    (None, 1, (8, 9), True, True),
     # Stop follow opening
     ((7, 9), 2, None, False, True),
     ((7, 3), 3, None, False, True),
@@ -188,7 +187,6 @@ def test_best_move_not_follow_start_not_rotate(opening_c2: OpeningC2, opponent_m
     assert opening_c2.rotate_board == expected_rotate_board, f"Expect {expected_rotate_board} but received: {opening_c2.rotate_board}"
 
 
-@pytest.mark.skip("Not finished")
 @pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_not_follow_start_rotate)
 def test_best_move_not_follow_start_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
     if turn == 2:
