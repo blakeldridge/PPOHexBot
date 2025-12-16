@@ -22,6 +22,7 @@ class CNNAgent(AgentBase):
         self.all_indices = torch.tensor(range(self.num_actions))
         self.move_list = self.normal_board.cell_id_to_coordinates(self.all_indices)
 
+        # From the perspective of a normalised board
         self.swap_move_probabilities = torch.tensor([
             # TODO: Update
             [], 
