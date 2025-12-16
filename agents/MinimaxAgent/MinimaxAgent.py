@@ -23,8 +23,9 @@ class MinimaxAgent(AgentBase):
             if opp_move is not None:
                 swapPos = opp_move
         score, move = self.alphaBeta(board, self.max_depth, -(float("inf")), float("inf"), True, self.colour, swapPos)
-        if move[0] == opp_move.x and move[1] == opp_move.y:
-            return Move(-1,-1)
+        if opp_move is not None:
+            if move[0] == opp_move.x and move[1] == opp_move.y:
+                return Move(-1,-1)
         return Move(move[0], move[1])
 
     def alphaBeta(self, board: Board, depth, alpha, beta, maximizing, colour, swapPos = None):
