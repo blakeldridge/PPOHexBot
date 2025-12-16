@@ -159,6 +159,8 @@ class HexEnv(EnvBase):
             our_player, opp_player = self.__get_agents()
             normal_board = our_player.normal_board
 
+            self.game._turn += 1
+
             # Opponent move
             opp_move = opp_player.make_move(
                 self.game.turn, self.game.board, None)
