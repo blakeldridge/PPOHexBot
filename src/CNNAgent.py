@@ -60,6 +60,7 @@ class CNNAgent(AgentBase):
             # Apply swap move map if applicable
             if turn == 2:
                 # Turn will be 2 in order to apply swap move
+                # TODO: Update here for swap move
                 pass
 
         # Don't need to unsqueeze it anymore, because I do that in the board getter.
