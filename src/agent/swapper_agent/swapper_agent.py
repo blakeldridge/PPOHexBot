@@ -17,7 +17,8 @@ class SwapperAgent(AgentBase):
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
         # check that you can't swap on turns later than turn 2
-        if turn == 1:
+        if turn == 2:
+        # if turn == 1: difference between game and env stuff.
             return Move(-1, -1)
         else:
             return make_valid_move(board)
