@@ -4,5 +4,5 @@ class OpeningMoveDatabase:
         self.is_following_opening = True
         self.opening_moves = None
 
-    def best_move(self) -> tuple | None:
-        pass
+    def best_move(self, turn: int) -> tuple | None:
+        raise Exception(f"Abstract method in OpeningMoveDatabase invoked")

@@ -6,3 +6,6 @@ class OpeningA2(OpeningMoveDatabase):
         super().__init__()
 
         self.opening_moves = [1]
+
+    def best_move(self, turn: int) -> tuple | None:
+        pass
