@@ -6,18 +6,13 @@ Run command: python -m test.test_opening_c2
 """
 
 
-@pytest.fixture
-def opening_c2(request):
+@pytest.fixture(scope="module")
+def opening_c2():
     """
     Same instance for all test cases in the same unit test
     Difference instances for test cases in different unit tests
     """
-    parent = request.node.parent
-
-    if not hasattr(parent, "_opening_c2"):
-        parent._opening_c2 = OpeningC2()
-
-    return parent._opening_c2
+    return OpeningC2()
 
 
 # ==========================================
@@ -49,20 +44,20 @@ test_best_move_results_follow_rotate = [
 
 test_best_move_results_not_follow_start_not_rotate = [
     # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
+    (None, 1, (2, 1), True, False),
     # Stop follow opening
-    (None, 1, (3, 1), False, False),
-    (None, 2, (3, 7), False, False),
-    (None, 3, (7, 6), False, False),
-    (None, 4, (7, 3), False, False)
+    ((3, 1), 2, None, False, False),
+    ((3, 7), 3, None, False, False),
+    ((7, 6), 4, None, False, False)
 ]
 
 test_best_move_results_not_follow_start_rotate = [
     # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
+    (None, 1, (8, 9), True, True),
     # Stop follow opening
-    (None, 1, (7, 9), False, True),
-    (None, 2, (7, 3), False, True),
-    (None, 3, (3, 4), False, True),
-    (None, 4, (3, 7), False, True)
+    ((7, 9), 2, None, False, True),
+    ((7, 3), 3, None, False, True),
+    ((3, 4), 4, None, False, True)
 ]
 
 test_best_move_results_not_follow_middle_not_rotate = [
