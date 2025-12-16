@@ -21,6 +21,21 @@ class CNNAgent(AgentBase):
         self.num_actions = 121
         self.all_indices = torch.tensor(range(self.num_actions))
         self.move_list = self.normal_board.cell_id_to_coordinates(self.all_indices)
+
+        self.swap_move_probabilities = torch.tensor([
+            # TODO: Update
+            [], 
+            [], 
+            [], 
+            [], 
+            [], 
+            [], 
+            [], 
+            [], 
+            [], 
+            [], 
+            []
+        ], dtype=torch.float)
     
         
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
@@ -28,6 +43,12 @@ class CNNAgent(AgentBase):
         
         if opp_move:
             self.normal_board.update_board_state(opp_move,Colour.RED if self.colour == Colour.BLUE else Colour.BLUE)
+
+            # Apply swap move map if applicable
+            if turn == 2:
+                # Turn will be 2 in order to apply swap move
+                pass
+
         board_tensor = self.normal_board.board #Don't need to unsqueeze it anymore, because I do that in the board getter.
         moves_validity = self.normal_board.is_valid_move_core(self.move_list)
         
