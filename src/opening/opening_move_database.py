@@ -18,7 +18,10 @@ class OpeningMoveDatabase:
         :param coordinates: Coordinates in the form of (x, y)
         :return: Coordinates in the form of (x, y)
         """
-        return ((self.column_num - 1) - coordinates[0], (self.row_num - 1) - coordinates[1])
+        if coordinates is None:
+            return None
+        else:
+            return ((self.column_num - 1) - coordinates[0], (self.row_num - 1) - coordinates[1])
 
     def best_move(self, turn: int, opponent_move: tuple) -> tuple | None:
         """
@@ -30,6 +33,8 @@ class OpeningMoveDatabase:
         """
         if not opponent_move is None:
             assert turn > 1, f"Invalid turn number (expect > 1 because opponent move has been provided): {turn}"
+        else:
+            assert turn == 1, f"Invalid turn number (expect 1 because opponent move has not been provided): {turn}"
 
         if self.opening_moves is None or len(self.opening_moves) == 0:
             # Should not happen -> wrong configuration of child class
