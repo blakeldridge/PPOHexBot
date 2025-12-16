@@ -25,9 +25,6 @@ import random
 from src.Colour import Colour
 from src.Hexbot import CNNBot
 from src.CNNAgent import CNNAgent
-<< << << < HEAD
-== == == =
->>>>>> > 9ac09ed(chore: set layer from 4 to 16 -> todo: train)
 mp.set_start_method("spawn", force=True)
 
 
