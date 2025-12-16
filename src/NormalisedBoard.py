@@ -206,10 +206,11 @@ class NormalisedBoard:
         # bool() is used here just in case move_validity is a PyTorch bool type instead of Python native type
         return bool(move_validity)
 
-    """returns the board as a tensor of shape (1,11,11). The leading 1 is unsqueezed, for the sake of being an input channel, when passing into the CNN
-        """
     @property
     def board(self):
+        """
+        Returns the board as a tensor of shape (1,11,11). The leading 1 is unsqueezed, for the sake of being an input channel, when passing into the CNN
+        """
         # Need to unsqueeze it once for number of channels. There's only 1 channel though, so it looks stupid
         return self.__board.unsqueeze(0)
 
@@ -250,7 +251,7 @@ class NormalisedBoard:
         self.__turn = turn
 
     def __eq__(self, value: torch.Tensor) -> bool:
-        return torch.equal(self.__board, value.board)
+        return torch.equal(self.board, value.board)
 
     def set_board_state(self, normalised_x: int, normalised_y: int, value: int):
         """
