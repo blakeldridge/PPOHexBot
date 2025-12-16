@@ -93,6 +93,12 @@ def test_rotate_cell(opening_c2: OpeningC2, original_coordinates: tuple, expecte
 
 @pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_follow_not_rotate)
 def test_best_move_follow_not_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
+    if turn == 1:
+        # opening_c2 has a scope "module" so different unit tests share the same instance
+        # This is like a temporary fix (terrible fix)
+        opening_c2.rotate_board = False
+        opening_c2.is_following_opening = True
+
     actual_best_move = opening_c2.best_move(
         turn=turn, opponent_move=opponent_move)
 
@@ -117,10 +123,11 @@ def test_best_move_follow_rotate(opening_c2: OpeningC2, opponent_move, turn, exp
 
 @pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_not_follow_start_not_rotate)
 def test_best_move_not_follow_start_not_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
-    if opening_c2.rotate_board:
+    if turn == 1:
         # opening_c2 has a scope "module" so different unit tests share the same instance
         # This is like a temporary fix (terrible fix)
         opening_c2.rotate_board = False
+        opening_c2.is_following_opening = True
 
     actual_best_move = opening_c2.best_move(
         turn=turn, opponent_move=opponent_move)
@@ -148,10 +155,11 @@ def test_best_move_not_follow_start_rotate(opening_c2: OpeningC2, opponent_move,
 @pytest.mark.skip("Not finished")
 @pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_not_follow_middle_not_rotate)
 def test_best_move_not_follow_middle_not_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
-    if opening_c2.rotate_board:
+    if turn == 1:
         # opening_c2 has a scope "module" so different unit tests share the same instance
         # This is like a temporary fix (terrible fix)
         opening_c2.rotate_board = False
+        opening_c2.is_following_opening = True
 
     actual_best_move = opening_c2.best_move(
         turn=turn, opponent_move=opponent_move)
