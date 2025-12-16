@@ -1,30 +1,44 @@
-from torch import multiprocessing as mp
-import torch
-import torch.nn as nn
-from torchrl.envs import EnvBase
-from tensordict import TensorDict
-from torchrl.objectives.ppo import ClipPPOLoss
-from torchrl.objectives.value import GAE
-from torchrl.collectors import SyncDataCollector, MultiaSyncDataCollector
-from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, Unbounded, Bounded, Composite
-from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
-from torchrl.envs import set_exploration_type, ExplorationType, check_env_specs
-from collections import defaultdict
-from tqdm import tqdm
-from src.agent.azalea_agent.azalea_agent import AzaleaAgent
-from agents.MCTSAgent.MCTSAgent import MCTSAgent
-from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
-from src.Move import Move
-from src.Player import Player
-from src.Game import Game
-from src.agent.swapper_agent.swapper_agent import SwapperAgent
 import argparse
-import time
 import os
 import random
+import time
+from collections import defaultdict
+
+import torch
+import torch.nn as nn
+from torch import multiprocessing as mp
+from tqdm import tqdm
+
+from tensordict import TensorDict
+
+from torchrl.collectors import SyncDataCollector
+from torchrl.data import (
+    Bounded,
+    Composite,
+    LazyMemmapStorage,
+    TensorDictReplayBuffer,
+    Unbounded,
+)
+from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
+from torchrl.envs import (
+    EnvBase,
+    ExplorationType,
+    set_exploration_type,
+)
+from torchrl.objectives.ppo import ClipPPOLoss
+from torchrl.objectives.value import GAE
+
+from agents.MCTSAgent.MCTSAgent import MCTSAgent
+from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
+
 from src.Colour import Colour
-from src.Hexbot import CNNBot
 from src.CNNAgent import CNNAgent
+from src.Game import Game
+from src.Hexbot import CNNBot
+from src.Move import Move
+from src.Player import Player
+from src.agent.azalea_agent.azalea_agent import AzaleaAgent
+
 mp.set_start_method("spawn", force=True)
 
 
