@@ -81,4 +81,6 @@ class OpeningMoveDatabase:
             return next_best_move
         else:
             # Opening has finished
+            self.is_following_opening = False
+
             return None
