@@ -1,36 +1,50 @@
-from src.Game import Game
-from src.agent.swapper_agent.swapper_agent import SwapperAgent
 import argparse
-import time
 import os
 import random
-from src.Colour import Colour
-from src.Hexbot import CNNBot
-from src.CNNAgent import CNNAgent
-from src.Player import Player
-from src.Move import Move
-from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
-from agents.MCTSAgent.MCTSAgent import MCTSAgent
-from src.agent.azalea_agent.azalea_agent import AzaleaAgent
-from tqdm import tqdm
+import time
 from collections import defaultdict
-from torchrl.envs import set_exploration_type, ExplorationType, check_env_specs
-from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
-from torchrl.data import TensorDictReplayBuffer, LazyMemmapStorage, Unbounded, Bounded, Composite
-from torchrl.collectors import SyncDataCollector, MultiaSyncDataCollector
-from torchrl.objectives.value import GAE
-from torchrl.objectives.ppo import ClipPPOLoss
-from tensordict import TensorDict
-from torchrl.envs import EnvBase
-import torch.nn as nn
+
 import torch
+import torch.nn as nn
 from torch import multiprocessing as mp
+from tqdm import tqdm
+
+from tensordict import TensorDict
+
+from torchrl.collectors import SyncDataCollector
+from torchrl.data import (
+    Bounded,
+    Composite,
+    LazyMemmapStorage,
+    TensorDictReplayBuffer,
+    Unbounded,
+)
+from torchrl.data.replay_buffers.samplers import SamplerWithoutReplacement
+from torchrl.envs import (
+    EnvBase,
+    ExplorationType,
+    set_exploration_type,
+)
+from torchrl.objectives.ppo import ClipPPOLoss
+from torchrl.objectives.value import GAE
+
+from agents.MCTSAgent.MCTSAgent import MCTSAgent
+from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
+
+from src.Colour import Colour
+from src.CNNAgent import CNNAgent
+from src.Game import Game
+from src.Hexbot import CNNBot
+from src.Move import Move
+from src.Player import Player
+from src.agent.azalea_agent.azalea_agent import AzaleaAgent
+
 mp.set_start_method("spawn", force=True)
 
 
 # Opponent Imports
 
-NUM_LAYERS = 4
+NUM_LAYERS = 16
 
 
 class HexEnv(EnvBase):
@@ -433,7 +447,7 @@ if __name__ == "__main__":
     # PPO Loss
     gamma = 0.99
     lmbda = 0.95
-    frames_per_batch = 100
+    frames_per_batch = 2000
     num_batches = 1000  # 10,000 seems excessive
     total_frames = frames_per_batch * num_batches
     num_epochs = 3
