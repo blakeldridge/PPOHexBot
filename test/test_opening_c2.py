@@ -107,7 +107,6 @@ def test_rotate_cell(opening_c2: OpeningC2, original_coordinates: tuple, expecte
     assert actual_coordinates == expected_coordinates, f"Expect {expected_coordinates} but received: {actual_coordinates}"
 
 
-@pytest.mark.skip("Not finished")
 @pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_follow_extended_not_rotate)
 def test_best_move_follow_extended_not_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
     if turn == 1:
@@ -124,7 +123,6 @@ def test_best_move_follow_extended_not_rotate(opening_c2: OpeningC2, opponent_mo
     assert opening_c2.rotate_board == expected_rotate_board, f"Expect {expected_rotate_board} but received: {opening_c2.rotate_board}"
 
 
-@pytest.mark.skip("Not finished")
 @pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_follow_extended_rotate)
 def test_best_move_follow_extended_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
     if turn == 2:
