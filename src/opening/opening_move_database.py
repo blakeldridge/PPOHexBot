@@ -7,9 +7,16 @@ class OpeningMoveDatabase:
         self.row_num = 11
         self.column_num = 11
 
-    def rotate_board(self, coordinates: tuple) -> tuple:
+    def rotate_cell(self, coordinates: tuple) -> tuple:
         """
-        Rotate coordinate
+        Rotate coordinates clockwise 180
+        Example: 
+        (2, 1) -> (8, 9)
+        (3, 7) -> (7, 3)
+        (7, 6) -> (3, 4)
+
+        :param coordinates: Coordinates in the form of (x, y)
+        :return: Coordinates in the form of (x, y)
         """
         return ((self.column_num - 1) - coordinates[0], (self.row_num - 1) - coordinates[1])
 
@@ -24,12 +31,7 @@ class OpeningMoveDatabase:
         if not opponent_move is None:
             assert turn > 1, f"Invalid turn number (expect > 1 because opponent move has been provided): {turn}"
 
-        if turn == 2:
-            # Check if we need to rotate board
-            # TODO: Update
-            pass
-
-        if self.opening_moves is None:
+        if self.opening_moves is None or len(self.opening_moves) == 0:
             # Should not happen -> wrong configuration of child class
             return None
 
@@ -37,10 +39,20 @@ class OpeningMoveDatabase:
             # Opening does not apply anymore
             return None
 
+        if turn == 2:
+            # Check if we need to rotate board
+            # self.opening_moves at least has 1 element for sure
+            first_move = self.opening_moves[0]
+
+            # No need to check if follows the opening as that will be checked later
+            # Only check whether after rotation, opponent move matches the 1st opening move
+            if first_move == self.rotate_cell(coordinates=opponent_move):
+                # Need to rotate cell
+                self.rotate_board = True
+
         if self.rotate_board:
             # Rotate opponent move if applicable
-            # TODO: Update
-            pass
+            opponent_move = self.rotate_cell(coordinates=opponent_move)
 
         if turn <= len(self.opening_moves):
             # Check if opponent's move has followed the opening
@@ -59,8 +71,7 @@ class OpeningMoveDatabase:
 
             if self.rotate_board:
                 # Rotate our move if applicable
-                # TODO: Update
-                pass
+                next_best_move = self.rotate_cell(coordinates=next_best_move)
 
             return next_best_move
         else:
