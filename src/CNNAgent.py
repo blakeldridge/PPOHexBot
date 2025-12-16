@@ -3,6 +3,7 @@ from src.NormalisedBoard import NormalisedBoard
 from src.Colour import Colour
 from src.Board import Board
 from src.Move import Move
+from src.opening.opening_c2 import OpeningC2
 import torch
 import torch.nn as nn
 import numpy as np
@@ -13,6 +14,7 @@ import random
 class CNNAgent(AgentBase):
     def __init__(self, colour, bot_brain: nn.Module, device):
         super().__init__(colour)
+
         self.bot_brain = bot_brain
         self.normal_board = NormalisedBoard(colour)
         self.name = "Best Hex Bot"
@@ -50,10 +52,16 @@ class CNNAgent(AgentBase):
             [0.59, 0.3265, 0.307, 0.286, 0.3015, 0.28,
                 0.2925, 0.279, 0.2845, 0.3145, 0.3065]
         ], dtype=torch.float)
+        self.opening_move_databases = [
+            OpeningC2()
+        ]
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
-        """Makes a move based on the current board state."""
+        """
+        Makes a move based on the current board state.
 
+        :param turn: Turn number -> expect to be 1 right before player 1 makes his first move
+        """
         if opp_move:
             self.normal_board.update_board_state(
                 opp_move, Colour.RED if self.colour == Colour.BLUE else Colour.BLUE)
@@ -69,6 +77,27 @@ class CNNAgent(AgentBase):
                 if n <= swap_move_probability:
                     # Apply swap move
                     return Move(-1, -1)
+
+        # Check opening move databases
+        for opening_move_database in self.opening_move_databases:
+            if opp_move is None:
+                opponent_move_coordinates = None
+            else:
+                opponent_move_coordinates = (opp_move.x, opp_move.y)
+
+            best_move_coordinates = opening_move_database.best_move(
+                turn=turn, opponent_move=opponent_move_coordinates)
+
+            if not best_move_coordinates is None:
+                # Can follow an opening
+                best_move = Move(
+                    best_move_coordinates[0], best_move_coordinates[1])
+
+                self.normal_board.update_board_state(best_move, self.colour)
+
+                return best_move
+
+        # Cannot use opening move -> use neural network
 
         # Don't need to unsqueeze it anymore, because I do that in the board getter.
         board_tensor = self.normal_board.board
