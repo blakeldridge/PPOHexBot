@@ -28,8 +28,13 @@ class Common(nn.Module):
     def __init__(self, layers):
         super(Common, self).__init__()
 
+        if layers == 4:
+            kernel_size = 3
+        else:
+            kernel_size = 5
+
         self.stem = nn.Sequential(
-            nn.Conv2d(1, 64, 5, padding=2),
+            nn.Conv2d(1, 64, 3, padding=1) if layers == 4 else nn.Conv2d(1, 64, 5, padding=2),
             nn.ReLU()
         )
 
@@ -39,16 +44,24 @@ class Common(nn.Module):
         )
 
         # fully connected layer
-        self.fc = nn.Sequential(
-            nn.Linear(64 * 11 * 11, 256),
-            nn.ReLU(),
-            nn.Linear(256, 512),
-            nn.ReLU(),
-            nn.Linear(512, 256),
-            nn.ReLU(),
-            nn.Linear(256, 128),
-            nn.ReLU(),
-        )
+        if layers == 4:
+            self.fc = nn.Sequential(
+                nn.Linear(64 * 11 * 11, 256),
+                nn.ReLU(),
+                nn.Linear(256, 128),
+                nn.ReLU(),
+            )
+        else:
+            self.fc = nn.Sequential(
+                nn.Linear(64 * 11 * 11, 256),
+                nn.ReLU(),
+                nn.Linear(256, 512),
+                nn.ReLU(),
+                nn.Linear(512, 256),
+                nn.ReLU(),
+                nn.Linear(256, 128),
+                nn.ReLU(),
+            )
 
     def forward(self, x, args): # This gets called with other arguments at some point.
         is_super_batched = x.ndim == 5

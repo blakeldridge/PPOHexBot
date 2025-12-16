@@ -29,7 +29,7 @@ import argparse
 # Opponent Imports
 from src.agent.swapper_agent.swapper_agent import SwapperAgent
 
-NUM_LAYERS = 16
+NUM_LAYERS = 4
 
 class HexEnv(EnvBase):
     """
@@ -71,6 +71,12 @@ class HexEnv(EnvBase):
         self.bot_brain = bot_brain
         # Randomly decide whether to play as player 1 or player 2
         self.is_p1 = random.choice([True, False])
+
+        self.opponents = ["16-layer", "4-layer"]
+        if NUM_LAYERS == 16:
+            self.opponent_probs = [0.7, 0.3]
+        else:
+            self.opponent_probs = [0.3, 0.7]
         
         # internal flag not strictly required, but keep track if a terminal
         # return has just been produced. We also proactively reinitialise
@@ -103,17 +109,26 @@ class HexEnv(EnvBase):
         """
         # Set up previous checkpoint for opponent bot brain (when self-playing)
         self.is_p1 = random.choice([True, False])
-        opponent = random.choice(['mcts']) # Should add options for MCTS, maybe minimax, and maybe Azalea if we can get a version that runs faster.
-        opp_player = None
+        opponent = random.choices(self.opponents, weights=self.opponent_probs, k=1)[0]
         opp_colour = Colour.BLUE if self.is_p1 else Colour.RED
         our_colour = Colour.opposite(opp_colour)
         
-        if opponent == 'self':
-            if len(checkpoint_paths) <= 1:
+        if opponent == '16-layer':
+            if len(checkpoint_paths_16) <= 1:
                 opp_brain = self.bot_brain
             else:
-                opp_model_path = random.choice(checkpoint_paths[-10:-1])
-                opp_brain = CNNBot(NUM_LAYERS, opp_model_path).get_model()
+                opp_model_path = random.choice(checkpoint_paths_16[-10:-1])
+                opp_brain = CNNBot(16, opp_model_path).get_model()
+            
+            # print(f"Playing against : {opp_model_path}")
+            opp_brain.to(device)
+            opp_player = CNNAgent(opp_colour, opp_brain, device)
+        elif opponent == "4-layer":
+            if len(checkpoint_paths_4) <= 1:
+                opp_brain = self.bot_brain
+            else:
+                opp_model_path = random.choice(checkpoint_paths_4[-10:-1])
+                opp_brain = CNNBot(4, opp_model_path).get_model()
             
             # print(f"Playing against : {opp_model_path}")
             opp_brain.to(device)
@@ -259,17 +274,17 @@ class HexEnv(EnvBase):
         # move = our_player.make_move(self.game.turn, self.game.board, self.opp_move)
         
         # Keep internal board state updated
-        board = normal_board.board.clone().to(device)
-        if not torch.equal(td['observation'],board):
-            print(td['observation'])
-            print(board)
-            print(self.game.board.print_board())
-            print(td['observation'] == board)
+        # board = normal_board.board.clone().to(device)
+        # if not torch.equal(td['observation'],board):
+        #     print(td['observation'])
+        #     print(board)
+        #     print(self.game.board.print_board())
+        #     print(td['observation'] == board)
         
-        if not normal_board.is_valid_move(move):
-            print(td['observation'])
-            print(board)
-            print(td['observation'] == board)
+        # if not normal_board.is_valid_move(move):
+        #     print(td['observation'])
+        #     print(board)
+        #     print(td['observation'] == board)
         #DEBUGGING
         
         normal_board.update_board_state(move, our_player.colour)
@@ -380,10 +395,15 @@ if __name__=="__main__":
     val_net = bot_brain.get_value_operator()
     policy = bot_brain.get_policy_operator()
 
-    weights_dir =  os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"../data/hex_bot"))
-    os.makedirs(weights_dir, exist_ok=True)
+    weights_dir_4 =  os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"../data/model-4"))
+    os.makedirs(weights_dir_4, exist_ok=True)
 
-    checkpoint_paths = sorted([os.path.join(weights_dir, f) for f in os.listdir(weights_dir)])
+    checkpoint_paths_4 = sorted([os.path.join(weights_dir_4, f) for f in os.listdir(weights_dir_4)])
+
+    weights_dir_16 =  os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),"../data/model-16"))
+    os.makedirs(weights_dir_16, exist_ok=True)
+
+    checkpoint_paths_16 = sorted([os.path.join(weights_dir_16, f) for f in os.listdir(weights_dir_16)])
 
     wins = 0
     losses = 0
@@ -395,7 +415,7 @@ if __name__=="__main__":
     # PPO Loss
     gamma = 0.99 
     lmbda = 0.95  
-    frames_per_batch = 2000
+    frames_per_batch = 100
     num_batches = 1000 # 10,000 seems excessive
     total_frames = frames_per_batch * num_batches
     num_epochs=3
@@ -430,16 +450,16 @@ if __name__=="__main__":
     create_env = lambda : HexEnv(bot_brain=bot_brain)
 
     # TODO Change to MultiSyncDataCollector or MutiaSyncDataCollector for multiprocessing
-    collector = MultiaSyncDataCollector(
-        create_env_fn =[create_env]*8,
+    collector = SyncDataCollector(
+        create_env_fn =env,
         policy=policy,
         frames_per_batch=frames_per_batch,
         total_frames=total_frames,
         device=device,
         storing_device=device,
         policy_device=device,
-        env_device=device,
-        update_at_each_batch=True
+        env_device=device
+        #update_at_each_batch=True
     )
 
     rb = TensorDictReplayBuffer(
@@ -511,6 +531,13 @@ if __name__=="__main__":
         lr_str = f"lr policy: {logs['lr'][-1]: 4.4f}"
         if i % 10 == 9:
             # Save Module - Output Stats
+
+            # Choose correct path to save weights (based on number of layers)
+            if NUM_LAYERS == 16:
+                weights_dir = weights_dir_16
+            else:
+                weights_dir = weights_dir_4
+
             current_checkpoint += 1
             print("\n\n\n\n--- SAVING MODULE ---\n")
             checkpoint_path = f"{weights_dir}/checkpoint_{(current_checkpoint):03d}.pth"
