@@ -7,6 +7,7 @@ import torch
 import torch.nn as nn
 import numpy as np
 from tensordict import TensorDict
+import random
 
 
 class CNNAgent(AgentBase):
@@ -60,8 +61,14 @@ class CNNAgent(AgentBase):
             # Apply swap move map if applicable
             if turn == 2:
                 # Turn will be 2 in order to apply swap move
-                # TODO: Update here for swap move
-                pass
+                # We know opp_move will not be None
+                swap_move_probability = self.swap_move_probabilities[opp_move.y][opp_move.x]
+
+                n = random.random()  # Generate a float between 0 and 1
+
+                if n <= swap_move_probability:
+                    # Apply swap move
+                    return Move(-1, -1)
 
         # Don't need to unsqueeze it anymore, because I do that in the board getter.
         board_tensor = self.normal_board.board
