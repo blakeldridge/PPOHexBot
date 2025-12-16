@@ -29,6 +29,8 @@ import argparse
 # Opponent Imports
 from src.agent.swapper_agent.swapper_agent import SwapperAgent
 
+NUM_LAYERS = 16
+
 class HexEnv(EnvBase):
     """
         A TorchRL-compatible environment wrapper for the Hex board game.
@@ -111,7 +113,7 @@ class HexEnv(EnvBase):
                 opp_brain = self.bot_brain
             else:
                 opp_model_path = random.choice(checkpoint_paths[-10:-1])
-                opp_brain = CNNBot(4, opp_model_path).get_model()
+                opp_brain = CNNBot(NUM_LAYERS, opp_model_path).get_model()
             
             # print(f"Playing against : {opp_model_path}")
             opp_brain.to(device)
@@ -367,7 +369,7 @@ if __name__=="__main__":
     args = parser.parse_args()
 
     # Wrap bot into callable policy
-    bot_brain = CNNBot(4, args.modelPath).get_model() 
+    bot_brain = CNNBot(NUM_LAYERS, args.modelPath).get_model() 
     bot_brain.to(device)
 
     if args.modelPath:

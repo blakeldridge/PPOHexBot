@@ -29,7 +29,7 @@ class Common(nn.Module):
         super(Common, self).__init__()
 
         self.stem = nn.Sequential(
-            nn.Conv2d(1, 64, 3, padding=1),
+            nn.Conv2d(1, 64, 5, padding=2),
             nn.ReLU()
         )
 
@@ -41,6 +41,10 @@ class Common(nn.Module):
         # fully connected layer
         self.fc = nn.Sequential(
             nn.Linear(64 * 11 * 11, 256),
+            nn.ReLU(),
+            nn.Linear(256, 512),
+            nn.ReLU(),
+            nn.Linear(512, 256),
             nn.ReLU(),
             nn.Linear(256, 128),
             nn.ReLU(),
@@ -138,10 +142,13 @@ if __name__ == "__main__":
     
     mask = torch.flatten(mask)
     dummy = TensorDict({"observation": tensor_11x11, "mask":mask})
+    start_time = time.time()
     result = actor(dummy)
+    end_time = time.time()
     print(result)
     print(result['action'])
-    print((result['probs'] * mask.int()).argmax())
+    print((result['logits'] * mask.int()).argmax())
+    print(f"Time taken : {(end_time - start_time):.2f} secs")
     
     # print(tensordict.nn.probabilistic.interaction_type())
     with torch.no_grad():
@@ -158,7 +165,7 @@ if __name__ == "__main__":
                 col = num % 11
                 if tensor_11x11[0,row, col].item() != 0:
                     print("The masking didn't work")
-            print(result['probs'])
+            print(result['logits'])
             
             print("\n")
     
