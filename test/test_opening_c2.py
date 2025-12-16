@@ -17,7 +17,8 @@ test_rotate_cell_results = [
     # In the form of (original_coordinates, expected_coordinates)
     ((2, 1), (8, 9)),
     ((3, 7), (7, 3)),
-    ((7, 6), (3, 4))
+    ((7, 6), (3, 4)),
+    (None, None)
 ]
 
 # ==========================================
@@ -28,6 +29,44 @@ test_best_move_results_follow_not_rotate = [
     ((2, 1), 2, (3, 7), True, False),
     ((3, 7), 3, (7, 6), True, False),
     ((7, 6), 4, (7, 3), True, False)
+]
+
+test_best_move_results_follow_rotate = [
+    # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
+    ((8, 9), 2, (7, 3), True, True),
+    ((7, 3), 3, (3, 4), True, True),
+    ((3, 4), 4, (3, 7), True, True)
+]
+
+test_best_move_results_not_follow_start_not_rotate = [
+    # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
+    (None, 1, (3, 1), False, False),
+    (None, 2, (3, 7), False, False),
+    (None, 3, (7, 6), False, False),
+    (None, 4, (7, 3), False, False)
+]
+
+test_best_move_results_not_follow_start_rotate = [
+    # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
+    (None, 1, (7, 9), False, False),
+    (None, 2, (7, 3), False, False),
+    (None, 3, (3, 4), False, False),
+    (None, 4, (3, 7), False, False)
+]
+
+test_best_move_results_not_follow_middle_not_rotate = [
+    # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
+    (None, 1, (2, 1), True, False),
+    ((2, 1), 2, (3, 7), True, False),
+    ((4, 7), 3, None, False, False),
+    ((7, 6), 4, (7, 3), False, False)
+]
+
+test_best_move_results_not_follow_middle_rotate = [
+    # In the form of (opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board)
+    ((8, 9), 2, (7, 3), True, False),
+    ((6, 3), 3, None, False, False),
+    ((3, 4), 4, (3, 7), False, False)
 ]
 
 # ========================================================
@@ -43,6 +82,60 @@ def test_rotate_cell(opening_c2: OpeningC2, original_coordinates: tuple, expecte
 
 @pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_follow_not_rotate)
 def test_best_move_follow_not_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
+    actual_best_move = opening_c2.best_move(
+        turn=turn, opponent_move=opponent_move)
+
+    assert actual_best_move == expected_best_move, f"Expect {expected_best_move} but received: {actual_best_move}"
+    assert opening_c2.is_following_opening == expected_is_following_opening, f"Expect {expected_is_following_opening} but received: {opening_c2.is_following_opening}"
+    assert opening_c2.rotate_board == expected_rotate_board, f"Expect {expected_rotate_board} but received: {opening_c2.rotate_board}"
+
+
+@pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_follow_rotate)
+def test_best_move_follow_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
+    actual_best_move = opening_c2.best_move(
+        turn=turn, opponent_move=opponent_move)
+
+    assert actual_best_move == expected_best_move, f"Expect {expected_best_move} but received: {actual_best_move}"
+    assert opening_c2.is_following_opening == expected_is_following_opening, f"Expect {expected_is_following_opening} but received: {opening_c2.is_following_opening}"
+    assert opening_c2.rotate_board == expected_rotate_board, f"Expect {expected_rotate_board} but received: {opening_c2.rotate_board}"
+
+
+@pytest.mark.skip("Not finished")
+@pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_not_follow_start_not_rotate)
+def test_best_move_not_follow_start_not_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
+    actual_best_move = opening_c2.best_move(
+        turn=turn, opponent_move=opponent_move)
+
+    assert actual_best_move == expected_best_move, f"Expect {expected_best_move} but received: {actual_best_move}"
+    assert opening_c2.is_following_opening == expected_is_following_opening, f"Expect {expected_is_following_opening} but received: {opening_c2.is_following_opening}"
+    assert opening_c2.rotate_board == expected_rotate_board, f"Expect {expected_rotate_board} but received: {opening_c2.rotate_board}"
+
+
+@pytest.mark.skip("Not finished")
+@pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_not_follow_start_rotate)
+def test_best_move_not_follow_start_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
+    actual_best_move = opening_c2.best_move(
+        turn=turn, opponent_move=opponent_move)
+
+    assert actual_best_move == expected_best_move, f"Expect {expected_best_move} but received: {actual_best_move}"
+    assert opening_c2.is_following_opening == expected_is_following_opening, f"Expect {expected_is_following_opening} but received: {opening_c2.is_following_opening}"
+    assert opening_c2.rotate_board == expected_rotate_board, f"Expect {expected_rotate_board} but received: {opening_c2.rotate_board}"
+
+
+@pytest.mark.skip("Not finished")
+@pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_not_follow_middle_not_rotate)
+def test_best_move_not_follow_middle_not_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
+    actual_best_move = opening_c2.best_move(
+        turn=turn, opponent_move=opponent_move)
+
+    assert actual_best_move == expected_best_move, f"Expect {expected_best_move} but received: {actual_best_move}"
+    assert opening_c2.is_following_opening == expected_is_following_opening, f"Expect {expected_is_following_opening} but received: {opening_c2.is_following_opening}"
+    assert opening_c2.rotate_board == expected_rotate_board, f"Expect {expected_rotate_board} but received: {opening_c2.rotate_board}"
+
+
+@pytest.mark.skip("Not finished")
+@pytest.mark.parametrize("opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board", test_best_move_results_not_follow_middle_rotate)
+def test_best_move_not_follow_middle_rotate(opening_c2: OpeningC2, opponent_move, turn, expected_best_move, expected_is_following_opening, expected_rotate_board):
     actual_best_move = opening_c2.best_move(
         turn=turn, opponent_move=opponent_move)
 
