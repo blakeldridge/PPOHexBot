@@ -18,7 +18,7 @@ class MCTSAgent(AgentBase):
             text=True,
             bufsize=1
         )
-        self.name="MCTS bot"
+        self.name = "MCTS bot"
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
         """The game engine will call this method to request a move from the agent.
@@ -45,7 +45,7 @@ class MCTSAgent(AgentBase):
                 if colour is None:
                     t = "0"
                 else:
-                    t = colour.get_char()
+                    t = Colour.get_char(colour)
                 row_string += t
             board_strings.append(row_string)
         board_string = ",".join(board_strings)
