@@ -1,10 +1,15 @@
 # For import
+# =============================
 # import sys
 # import os
 
 # VENDOR_DIR = os.path.join(os.path.dirname(__file__), "vendor")
 # sys.path.insert(0, VENDOR_DIR)
-eval("pip install pytest tensordict torch torchrl tqdm")
+# =============================
+import subprocess
+
+# Run the pip install command
+subprocess.run("pip install pytest tensordict torch torchrl tqdm", shell=True, check=True)
 
 # CNNAgent
 from src.AgentBase import AgentBase
