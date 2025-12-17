@@ -1,3 +1,10 @@
+# For import
+import sys
+import os
+
+VENDOR_DIR = os.path.join(os.path.dirname(__file__), "vendor")
+sys.path.insert(0, VENDOR_DIR)
+
 # CNNAgent
 from src.AgentBase import AgentBase
 from src.Colour import Colour
