@@ -41,7 +41,7 @@ class ExternalAgent(AgentBase):
                 "-cp",
                 "agents/DefaultAgents",
                 "NaiveAgent",
-                colour.get_char(),
+                Colour.get_char(colour),
                 "11",
             ],
             stdout=PIPE,
@@ -74,7 +74,7 @@ class ExternalAgent(AgentBase):
                 if colour is None:
                     t = "0"
                 else:
-                    t = colour.get_char()
+                    t = Colour.get_char(colour)
                 row_string += t
             board_strings.append(row_string)
         board_string = ",".join(board_strings)
