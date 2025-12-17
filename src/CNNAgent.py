@@ -6,7 +6,6 @@ from src.Move import Move
 from src.opening.opening_c2 import OpeningC2
 import torch
 import torch.nn as nn
-import numpy as np
 from tensordict import TensorDict
 import random
 

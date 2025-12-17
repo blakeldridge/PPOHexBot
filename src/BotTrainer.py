@@ -28,8 +28,9 @@ from torchrl.envs import (
 from torchrl.objectives.ppo import ClipPPOLoss
 from torchrl.objectives.value import GAE
 
-from agents.MCTSAgent.MCTSAgent import MCTSAgent
+# from agents.MCTSAgent.MCTSAgent import MCTSAgent
 from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
+from agents.MCTSAgentv2.MCTSAgentv2 import MCTSAgent
 
 from src.Colour import Colour
 from src.CNNAgent import CNNAgent
@@ -92,11 +93,11 @@ class HexEnv(EnvBase):
         # Randomly decide whether to play as player 1 or player 2
         self.is_p1 = random.choice([True, False])
 
-        self.opponents = ["16-layer", "4-layer"]
+        self.opponents = ["16-layer", "4-layer", "minimax", "mcts"]
         if NUM_LAYERS == 16:
-            self.opponent_probs = [0.7, 0.3]
+            self.opponent_probs = [0.4, 0, 0.3, 0.3]
         else:
-            self.opponent_probs = [0.3, 0.7]
+            self.opponent_probs = [0, 0.4, 0.3, 0.3]
 
         # internal flag not strictly required, but keep track if a terminal
         # return has just been produced. We also proactively reinitialise

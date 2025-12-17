@@ -21,7 +21,6 @@ class MinimaxAgent(AgentBase):
         swap = None
         if self.firstTurn:
             self.firstTurn = False
-            swap = random.choice([True,False])
         if swap:
             return Move(-1,-1)
         else:
