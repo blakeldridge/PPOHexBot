@@ -8,16 +8,18 @@ from src.Game import logger
 
 agent_process = None
 
+
 def setup_agent_process():
     global agent_process
     agent_process = subprocess.Popen(
-            ["./agents/MCTSAgent/mcts-hex"],
-            stdout=subprocess.PIPE,
-            stdin=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            bufsize=1
-        )
+        ["./agents/MCTSAgent/mcts-hex"],
+        stdout=subprocess.PIPE,
+        stdin=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1
+    )
+
 
 class MCTSAgent(AgentBase):
     def __init__(self, colour: Colour):
@@ -50,7 +52,7 @@ class MCTSAgent(AgentBase):
                 if colour is None:
                     t = "0"
                 else:
-                    t = colour.get_char()
+                    t = Colour.get_char(colour)
                 row_string += t
             board_strings.append(row_string)
         board_string = ",".join(board_strings)
@@ -69,4 +71,3 @@ class MCTSAgent(AgentBase):
         # assuming the response takes the form "x,y" with -1,-1 if the agent wants to make a swap move
         x, y = map(int, response.split(","))
         return Move(x, y)
-
