@@ -160,7 +160,8 @@ class Game:
             logger.debug(
                 f"Player {currentPlayer.name}; Move time: {currentPlayer.move_time}ns"
             )
-            logger.info(f"Player {currentPlayer.name}; Move: {self.current_player}{m}")
+            logger.info(
+                f"Player {currentPlayer.name}; Move: {self.current_player}{m}")
             if currentPlayer.move_time > Game.MAXIMUM_TIME:
                 logger.info(f"Player {currentPlayer.name} timed out")
                 endState = EndState.TIMEOUT
@@ -170,7 +171,8 @@ class Game:
                 self._make_move(m)
                 opponentMove = m
             else:
-                logger.info(f"Player {currentPlayer.name} made an illegal move")
+                logger.info(
+                    f"Player {currentPlayer.name} made an illegal move")
                 endState = EndState.BAD_MOVE
                 break
             if self.board.has_ended(self.current_player):
@@ -206,10 +208,10 @@ class Game:
 
         logger.debug(f"Move made: {m}")
         current_player = self.players[self.current_player]
-        print(
-            f"{self.turn},{current_player.name},{self.current_player.name}{m},{current_player.move_time}",
-            file=self.logDest,
-        )
+        # print(
+        #     f"{self.turn},{current_player.name},{self.current_player.name}{m},{current_player.move_time}",
+        #     file=self.logDest,
+        # )
 
     def _end_game(self, status: EndState) -> dict[str, str]:
         """Wraps up the game and prints results to shell, log and
@@ -226,7 +228,8 @@ class Game:
         match status:
             case EndState.WIN:
                 # last move overcounts
-                logger.info(f"Player {self.players[self.current_player].name} has won")
+                logger.info(
+                    f"Player {self.players[self.current_player].name} has won")
                 winner = self.players[self.current_player].name
             case EndState.BAD_MOVE:
                 # the player printed is the winner
