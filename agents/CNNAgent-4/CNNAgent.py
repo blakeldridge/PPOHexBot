@@ -18,11 +18,17 @@ import sys
 # Path to the directory where the .whl files are stored
 wheel_dir = os.path.join(os.path.dirname(__file__), "vendor")
 
+# TODO: To be removed
+print(f"wheel_dir: {wheel_dir}")
+
 # Scan for all .whl files in the directory
 wheel_files = [f for f in os.listdir(wheel_dir) if f.endswith(".whl")]
 
 # Extract each wheel file and add its path to sys.path
 for wheel in wheel_files:
+    # TODO: To be updated
+    print(f"Looping 1 wheel file")
+
     wheel_path = os.path.join(wheel_dir, wheel)
     extract_dir = os.path.join(wheel_dir, wheel.replace(".whl", ""))
 
