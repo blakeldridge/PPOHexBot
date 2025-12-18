@@ -6,28 +6,27 @@
 # VENDOR_DIR = os.path.join(os.path.dirname(__file__), "vendor")
 # sys.path.insert(0, VENDOR_DIR)
 # =============================
-from torchrl.modules import ActorValueOperator, ValueOperator, ProbabilisticActor, MaskedCategorical
-from tensordict.nn import TensorDictModule, InteractionType
-import copy
-import random
-from tensordict import TensorDict
-import torch.nn as nn
-import torch
-from src.Move import Move
-from src.Board import Board
-from src.Colour import Colour
-from src.AgentBase import AgentBase
 import subprocess
 
 # Run the pip install command
-subprocess.run("pip install pytest tensordict torch torchrl tqdm",
-               shell=True, check=True)
+subprocess.run("pip install pytest tensordict torch torchrl tqdm", shell=True, check=True)
 
 # CNNAgent
+from src.AgentBase import AgentBase
+from src.Colour import Colour
+from src.Board import Board
+from src.Move import Move
+import torch
+import torch.nn as nn
+from tensordict import TensorDict
+import random
 
 # NormalisedBoard
+import copy
 
 # CNNBot
+from tensordict.nn import TensorDictModule, InteractionType
+from torchrl.modules import ActorValueOperator, ValueOperator, ProbabilisticActor, MaskedCategorical
 
 """
 Classes needed: 
