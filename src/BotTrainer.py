@@ -45,7 +45,7 @@ mp.set_start_method("spawn", force=True)
 
 # Opponent Imports
 
-NUM_LAYERS = 16
+NUM_LAYERS = 4
 
 
 class HexEnv(EnvBase):
