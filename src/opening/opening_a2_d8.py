@@ -1,7 +1,7 @@
 from src.opening.opening_move_database import OpeningMoveDatabase
 
 
-class OpeningA2(OpeningMoveDatabase):
+class OpeningA2D8(OpeningMoveDatabase):
     def __init__(self, row_num=11, column_num=11):
         super().__init__(row_num=row_num, column_num=column_num)
 
