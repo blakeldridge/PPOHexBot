@@ -29,3 +29,14 @@ for wheel in wheel_files:
 # =============================
 
 from tensordict import TensorDict
+import random
+# =============================
+# NormalisedBoard
+import copy
+# =============================
+# CNNBot
+from tensordict.nn import TensorDictModule, InteractionType
+from torchrl.modules import ActorValueOperator, ValueOperator, ProbabilisticActor, MaskedCategorical
+
+if __name__ == "__main__":
+    print(f"test_import.py runs successfully ...")
