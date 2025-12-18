@@ -255,11 +255,98 @@ class OpeningMoveDatabase:
             return None
 
 
-class OpeningC2(OpeningMoveDatabase):
+class OpeningA2D8B8H4J4(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(0, 1), (3, 7), (1, 7), (7, 3), (9, 3)]
+
+
+class OpeningA2D8H7H4(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(0, 1), (3, 7), (7, 6), (7, 3)]
+
+
+class OpeningA2F6H7H5B5D7B8(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(0, 1), (5, 5), (7, 6),
+                              (7, 4), (1, 4), (3, 6), (1, 7)]
+
+
+class OpeningA2G8D8D5(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(0, 1), (6, 7), (3, 7), (3, 4)]
+
+
+class OpeningB2D8B8H4J4(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(1, 1), (3, 7), (1, 7), (7, 3), (9, 3)]
+
+
+class OpeningB2D8H7H4(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(1, 1), (3, 7), (7, 6), (7, 3)]
+
+
+class OpeningB2F6H7H5B5D7B8(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(1, 1), (5, 5), (7, 6),
+                              (7, 4), (1, 4), (3, 6), (1, 7)]
+
+
+class OpeningB2G8D8D5(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(1, 1), (6, 7), (3, 7), (3, 4)]
+
+
+class OpeningC2D8B8H4J4(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(2, 1), (3, 7), (1, 7), (7, 3), (9, 3)]
+
+
+class OpeningC2D8H7H4(OpeningMoveDatabase):
     def __init__(self, row_num=11, column_num=11):
         super().__init__(row_num=row_num, column_num=column_num)
 
         self.opening_moves = [(2, 1), (3, 7), (7, 6), (7, 3)]
+
+
+class OpeningC2F6H7H5B5D7B8(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(2, 1), (5, 5), (7, 6),
+                              (7, 4), (1, 4), (3, 6), (1, 7)]
+
+
+class OpeningC2G8D8D5(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(2, 1), (6, 7), (3, 7), (3, 4)]
+
+
+class OpeningD2(OpeningMoveDatabase):
+    def __init__(self, row_num=11, column_num=11):
+        super().__init__(row_num=row_num, column_num=column_num)
+
+        self.opening_moves = [(2, 1), (3, 4)]
 
 
 """
@@ -563,6 +650,7 @@ class CNNAgent(AgentBase):
         self.move_list = self.normal_board.cell_id_to_coordinates(
             self.all_indices)
 
+        # Swap move
         # From the perspective of a normalised board
         self.swap_move_probabilities = torch.tensor([
             [0.3065, 0.3145, 0.2845, 0.279, 0.2925, 0.28,
@@ -588,8 +676,27 @@ class CNNAgent(AgentBase):
             [0.59, 0.3265, 0.307, 0.286, 0.3015, 0.28,
                 0.2925, 0.279, 0.2845, 0.3145, 0.3065]
         ], dtype=torch.float)
+
+        # Opening move
+        # NOTE: C2 >= B2 >= A2 -> need to put C2 opening first
         self.opening_move_databases = [
-            OpeningC2()
+            # C2
+            OpeningC2D8B8H4J4(),
+            OpeningC2D8H7H4(),
+            OpeningC2F6H7H5B5D7B8(),
+            OpeningC2G8D8D5(),
+            # B2
+            OpeningB2D8B8H4J4(),
+            OpeningB2D8H7H4(),
+            OpeningB2F6H7H5B5D7B8(),
+            OpeningB2G8D8D5(),
+            # A2
+            OpeningA2D8B8H4J4(),
+            OpeningA2D8H7H4(),
+            OpeningA2F6H7H5B5D7B8(),
+            OpeningA2G8D8D5(),
+            # D2
+            OpeningD2()
         ]
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:

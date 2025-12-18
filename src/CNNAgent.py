@@ -3,7 +3,19 @@ from src.NormalisedBoard import NormalisedBoard
 from src.Colour import Colour
 from src.Board import Board
 from src.Move import Move
-from src.opening.opening_c2 import OpeningC2
+from src.opening.opening_a2_d8_b8_h4_j4 import OpeningA2D8B8H4J4
+from src.opening.opening_a2_d8_h7_h4 import OpeningA2D8H7H4
+from src.opening.opening_a2_f6_h7_h5_b5_d7_b8 import OpeningA2F6H7H5B5D7B8
+from src.opening.opening_a2_g8_d8_d5 import OpeningA2G8D8D5
+from src.opening.opening_b2_d8_b8_h4_j4 import OpeningB2D8B8H4J4
+from src.opening.opening_b2_d8_h7_h4 import OpeningB2D8H7H4
+from src.opening.opening_b2_f6_h7_h5_b5_d7_b8 import OpeningB2F6H7H5B5D7B8
+from src.opening.opening_b2_g8_d8_d5 import OpeningB2G8D8D5
+from src.opening.opening_c2_d8_b8_h4_j4 import OpeningC2D8B8H4J4
+from src.opening.opening_c2_d8_h7_h4 import OpeningC2D8H7H4
+from src.opening.opening_c2_f6_h7_h5_b5_d7_b8 import OpeningC2F6H7H5B5D7B8
+from src.opening.opening_c2_g8_d8_d5 import OpeningC2G8D8D5
+from src.opening.opening_d2 import OpeningD2
 import torch
 import torch.nn as nn
 from tensordict import TensorDict
@@ -26,6 +38,7 @@ class CNNAgent(AgentBase):
         self.move_list = self.normal_board.cell_id_to_coordinates(
             self.all_indices)
 
+        # Swap move
         # From the perspective of a normalised board
         self.swap_move_probabilities = torch.tensor([
             [0.3065, 0.3145, 0.2845, 0.279, 0.2925, 0.28,
@@ -51,8 +64,27 @@ class CNNAgent(AgentBase):
             [0.59, 0.3265, 0.307, 0.286, 0.3015, 0.28,
                 0.2925, 0.279, 0.2845, 0.3145, 0.3065]
         ], dtype=torch.float)
+
+        # Opening move
+        # NOTE: C2 >= B2 >= A2 -> need to put C2 opening first
         self.opening_move_databases = [
-            OpeningC2()
+            # C2
+            OpeningC2D8B8H4J4(),
+            OpeningC2D8H7H4(),
+            OpeningC2F6H7H5B5D7B8(),
+            OpeningC2G8D8D5(),
+            # B2
+            OpeningB2D8B8H4J4(),
+            OpeningB2D8H7H4(),
+            OpeningB2F6H7H5B5D7B8(),
+            OpeningB2G8D8D5(),
+            # A2
+            OpeningA2D8B8H4J4(),
+            OpeningA2D8H7H4(),
+            OpeningA2F6H7H5B5D7B8(),
+            OpeningA2G8D8D5(),
+            # D2
+            OpeningD2()
         ]
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
