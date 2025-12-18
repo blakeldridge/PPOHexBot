@@ -255,9 +255,9 @@ class Game:
                 logger.error("Game ended abnormally")
                 raise Exception("Game ended abnormally")
 
-        for p in self.players.values():
-            print(f"{p.name},{p.move_time}", file=self.logDest)
-        print(f"winner,{winner},{status.name}", file=self.logDest)
+        # for p in self.players.values():
+        #     print(f"{p.name},{p.move_time}", file=self.logDest)
+        # print(f"winner,{winner},{status.name}", file=self.logDest)
         logger.info(f"Total Game Time: {Game.ns_to_s(total_time)}s")
 
         return format_result(
