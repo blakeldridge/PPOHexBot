@@ -701,6 +701,7 @@ class CNNAgent(AgentBase):
 
 
     def candidate_moves(self, board: Board) -> list[Move]:
+        """ Identify all empty tiles with neighbouring stones """
         size = board.size
         candidates = set()
 
@@ -716,6 +717,7 @@ class CNNAgent(AgentBase):
         return [Move(x, y) for x, y in candidates]
 
     def immediate_tactics(self, board, colour):
+        """ Set of basic strategies to choose moves with immediate wins and blocking opponent wins or threats"""
         opponent = Colour.opposite(colour)
         legal = self.candidate_moves(board)
 
@@ -725,17 +727,17 @@ class CNNAgent(AgentBase):
         for m in legal:
             score = 0
 
-            # 1. Win in 1 → highest priority
+            # Identifies winning moves (weighted highest)
             if self.is_win_after_move(board, m, colour):
                 score = 100
             else:
-                # 2. Block opponent win in 1
+                # Identifies opponent winning moves
                 b_op = copy.deepcopy(board)
                 b_op.set_tile_colour(m.x, m.y, opponent)
                 if b_op.has_ended(opponent):
                     score = 90
 
-                # 3. Multi-threat blocking
+                # Identifies opponent moves with multiple threats
                 next_threats = sum(
                     1 for nm in self.candidate_moves(b_op)
                     if self.is_win_after_move(b_op, nm, opponent)
@@ -743,23 +745,26 @@ class CNNAgent(AgentBase):
                 if next_threats >= 2:
                     score = max(score, 80)
 
-            # Keep the best-scoring move
+            # Keeps the move with the largest weight
             if score > best_score:
                 best_score = score
                 best_move = m
 
         return best_move
 
-
     def is_win_after_move(self, board: Board, move: Move, colour: Colour) -> bool:
+        """ Checks whether the board has ended in a win after a move """
         b = copy.deepcopy(board)
         b.set_tile_colour(move.x, move.y, colour)
         return b.has_ended(colour)
 
-    def fast_win_in_two(self, board: Board, colour: Colour, max_opponent=3) -> Move | None:
+    def forced_win_in_two(self, board: Board, colour: Colour, max_opponent=3) -> Move | None:
+        """ Finds any forced 2 move win combinations """
         opponent = Colour.opposite(colour)
+        # only checks for moves with neighbouring tiless=
         m1_candidates = self.candidate_moves(board)
 
+        # for each move, checks each following opponent move and whether we have a winning move afterwards
         for m1 in m1_candidates:
             b1 = copy.deepcopy(board)
             b1.set_tile_colour(m1.x, m1.y, colour)
@@ -769,6 +774,7 @@ class CNNAgent(AgentBase):
 
             opponent_moves = self.candidate_moves(b1)
             random.shuffle(opponent_moves)
+            # Reduce number of opponent moves we look at to save computation
             opponent_moves = opponent_moves[:max_opponent]
 
             forced = True
@@ -776,6 +782,7 @@ class CNNAgent(AgentBase):
                 b2 = copy.deepcopy(b1)
                 b2.set_tile_colour(r.x, r.y, opponent)
 
+                # checks for winning moves
                 can_win = False
                 for m2 in self.candidate_moves(b2):
                     if self.is_win_after_move(b2, m2, colour):
@@ -833,12 +840,16 @@ class CNNAgent(AgentBase):
                 return best_move
 
         # Cannot use opening move -> use neural network
+
+        # Employs tactics and identifies any instantly winning moves
         move = self.immediate_tactics(board, self.colour)
         if move:
             return move
 
+        # Checks for two move mates after 30 moves
+        # Our bot doesn't usually get close to winning in two moves by move 30 - 50
         if turn >= 30:
-            move = self.fast_win_in_two(board, self.colour)
+            move = self.forced_win_in_two(board, self.colour)
             if move:
                 return move
         
