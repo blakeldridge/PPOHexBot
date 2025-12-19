@@ -33,6 +33,9 @@
 #     # Add the extracted directory to sys.path so that Python can find the modules
 #     sys.path.append(extract_dir)
 # =============================
+import sys
+sys.path.append("/home/hex/agents/Group22")
+# =============================
 # CNNAgent
 from src.AgentBase import AgentBase
 from src.Colour import Colour
