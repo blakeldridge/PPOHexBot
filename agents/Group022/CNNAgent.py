@@ -34,7 +34,7 @@
 #     sys.path.append(extract_dir)
 # =============================
 import sys
-sys.path.append("/home/hex/agents/Group22")
+sys.path.append("/home/hex/agents/Group022")
 # =============================
 # CNNAgent
 from src.AgentBase import AgentBase
@@ -662,7 +662,7 @@ class CNNAgent(AgentBase):
 
         # TODO: Update me if applicable
         self.NUM_LAYERS = 16
-        self.MODEL_PATH = f"agents/Group22/checkpoint_110.pth"
+        self.MODEL_PATH = f"agents/Group022/checkpoint_110.pth"
 
         self.bot_brain = CNNBot(
             self.NUM_LAYERS, self.MODEL_PATH).get_model().to(self.device)
