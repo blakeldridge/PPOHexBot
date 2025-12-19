@@ -30,7 +30,8 @@ from torchrl.objectives.value import GAE
 
 # from agents.MCTSAgent.MCTSAgent import MCTSAgent
 from agents.MinimaxAgent.MinimaxAgent import MinimaxAgent
-from agents.MCTSAgentv2.MCTSAgentv2 import MCTSAgent
+from agents.HXMinimaxAgent.HXMinimaxAgent import HXMinimaxAgent
+from agents.MinimaxBeamAgent.MinimaxBeamAgent import MinimaxBeamAgent
 
 from src.Colour import Colour
 from src.CNNAgent import CNNAgent
@@ -45,7 +46,7 @@ mp.set_start_method("spawn", force=True)
 
 # Opponent Imports
 
-NUM_LAYERS = 4
+NUM_LAYERS = 16
 
 
 class HexEnv(EnvBase):
@@ -93,7 +94,7 @@ class HexEnv(EnvBase):
         # Randomly decide whether to play as player 1 or player 2
         self.is_p1 = random.choice([True, False])
 
-        self.opponents = ["16-layer", "4-layer", "minimax", "mcts"]
+        self.opponents = ["16-layer", "4-layer", "minimax-beam", "minimax-hard"]
         if NUM_LAYERS == 16:
             self.opponent_probs = [0.4, 0, 0.3, 0.3]
         else:
@@ -157,10 +158,10 @@ class HexEnv(EnvBase):
             opp_player = CNNAgent(opp_colour, opp_brain, device)
         elif opponent == 'azalea':
             opp_player = AzaleaAgent(colour=opp_colour)
-        elif opponent == 'mcts':
-            opp_player = MCTSAgent(colour=opp_colour)
-        elif opponent == 'minimax':
-            opp_player = MinimaxAgent(colour=opp_colour)
+        elif opponent == 'minimax-hard':
+            opp_player = HXMinimaxAgent(colour=opp_colour)
+        elif opponent == 'minimax-beam':
+            opp_player = MinimaxBeamAgent(colour=opp_colour)
 
         # Check whether we are player 1 or 2 for this game
         if not self.is_p1:
