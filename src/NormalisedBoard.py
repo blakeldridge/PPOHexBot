@@ -3,6 +3,8 @@ from src.Move import Move
 from src.Colour import Colour
 import torch
 
+from src.Board import Board
+
 
 """
 1 - RED
@@ -281,3 +283,21 @@ class NormalisedBoard:
             board_string += f"\n"
 
         return board_string
+
+    def update_board_from_board(self, board: Board):
+        """Update the NormalisedBoard from a given Board object."""
+        self.__board = torch.zeros_like(self.__board)
+        for x in range(board.size):
+            for y in range(board.size):
+                tile_colour = board.tiles[x][y].colour
+                if tile_colour is None:
+                    val = 0
+                elif tile_colour == self.__our_colour:
+                    val = 1
+                else:
+                    val = -1
+                # Apply rotation if our colour is blue
+                if self.__our_colour == Colour.BLUE:
+                    self.__board[x, y] = val  # or swap x/y depending on your convention
+                else:
+                    self.__board[y, x] = val
