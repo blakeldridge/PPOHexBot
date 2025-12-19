@@ -662,7 +662,7 @@ class CNNAgent(AgentBase):
 
         # TODO: Update me if applicable
         self.NUM_LAYERS = 16
-        self.MODEL_PATH = f"agents/Group22/checkpoint_100.pth"
+        self.MODEL_PATH = f"agents/Group22/checkpoint_110.pth"
 
         self.bot_brain = CNNBot(
             self.NUM_LAYERS, self.MODEL_PATH).get_model().to(self.device)
