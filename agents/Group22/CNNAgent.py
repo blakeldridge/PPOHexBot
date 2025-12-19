@@ -699,6 +699,98 @@ class CNNAgent(AgentBase):
             OpeningD2()
         ]
 
+
+    def candidate_moves(self, board: Board) -> list[Move]:
+        size = board.size
+        candidates = set()
+
+        for x in range(size):
+            for y in range(size):
+                if board.tiles[x][y].colour is not None:
+                    for dx, dy in [(-1,0),(1,0),(0,-1),(0,1),(-1,1),(1,-1)]:
+                        nx, ny = x + dx, y + dy
+                        if 0 <= nx < size and 0 <= ny < size:
+                            if board.tiles[nx][ny].colour is None:
+                                candidates.add((nx, ny))
+
+        return [Move(x, y) for x, y in candidates]
+
+    def immediate_tactics(self, board, colour):
+        opponent = Colour.opposite(colour)
+        legal = self.candidate_moves(board)
+
+        best_score = 0
+        best_move = None
+
+        for m in legal:
+            score = 0
+
+            # 1. Win in 1 → highest priority
+            if self.is_win_after_move(board, m, colour):
+                score = 100
+            else:
+                # 2. Block opponent win in 1
+                b_op = copy.deepcopy(board)
+                b_op.set_tile_colour(m.x, m.y, opponent)
+                if b_op.has_ended(opponent):
+                    score = 90
+
+                # 3. Multi-threat blocking
+                next_threats = sum(
+                    1 for nm in self.candidate_moves(b_op)
+                    if self.is_win_after_move(b_op, nm, opponent)
+                )
+                if next_threats >= 2:
+                    score = max(score, 80)
+
+            # Keep the best-scoring move
+            if score > best_score:
+                best_score = score
+                best_move = m
+
+        return best_move
+
+
+    def is_win_after_move(self, board: Board, move: Move, colour: Colour) -> bool:
+        b = copy.deepcopy(board)
+        b.set_tile_colour(move.x, move.y, colour)
+        return b.has_ended(colour)
+
+    def fast_win_in_two(self, board: Board, colour: Colour, max_opponent=3) -> Move | None:
+        opponent = Colour.opposite(colour)
+        m1_candidates = self.candidate_moves(board)
+
+        for m1 in m1_candidates:
+            b1 = copy.deepcopy(board)
+            b1.set_tile_colour(m1.x, m1.y, colour)
+
+            if b1.has_ended(colour):
+                return m1
+
+            opponent_moves = self.candidate_moves(b1)
+            random.shuffle(opponent_moves)
+            opponent_moves = opponent_moves[:max_opponent]
+
+            forced = True
+            for r in opponent_moves:
+                b2 = copy.deepcopy(b1)
+                b2.set_tile_colour(r.x, r.y, opponent)
+
+                can_win = False
+                for m2 in self.candidate_moves(b2):
+                    if self.is_win_after_move(b2, m2, colour):
+                        can_win = True
+                        break
+
+                if not can_win:
+                    forced = False
+                    break
+
+            if forced:
+                return m1
+
+        return None
+
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
         """
         Makes a move based on the current board state.
@@ -741,7 +833,15 @@ class CNNAgent(AgentBase):
                 return best_move
 
         # Cannot use opening move -> use neural network
+        move = self.immediate_tactics(board, self.colour)
+        if move:
+            return move
 
+        if turn >= 30:
+            move = self.fast_win_in_two(board, self.colour)
+            if move:
+                return move
+        
         # Don't need to unsqueeze it anymore, because I do that in the board getter.
         board_tensor = self.normal_board.board
         moves_validity = self.normal_board.is_valid_move_core(self.move_list)

@@ -147,7 +147,7 @@ class MCTSNode:
             idx = self.normal_board_move_index(child.move)
             prior = self.prior_probs.get(idx, 1e-5)
             q = (child.wins / child.visits) if child.visits > 0 else 0.0
-            u = c_p * math.sqrt(total_visits) * (prior ** 0.5) / (1 + child.visits)
+            u = c_p * math.sqrt(total_visits) * (prior ** 0.3) / (1 + child.visits)
             return q + u
 
         return max(self.children, key=puct)
@@ -371,6 +371,13 @@ class MCTSCnnAgent(AgentBase):
                 return m1
 
         return None
+    
+    def select_root_child(self, root, temperature=0.3):
+        visits = torch.tensor([c.visits for c in root.children], dtype=torch.float)
+        probs = visits ** (1 / temperature)
+        probs /= probs.sum()
+        idx = torch.multinomial(probs, 1).item()
+        return root.children[idx]
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
         if opp_move:
@@ -391,10 +398,10 @@ class MCTSCnnAgent(AgentBase):
                 turn=turn,
                 opponent_move=opp_coords
             )
-            
+
             if best is not None:
                 move = Move(best[0], best[1])
-                board.set_tile_colour(move.x, move.y, self.colour)
+                board.set_tile_colour(move.x, move.y, self.colour)   # ADD THIS
                 self.normal_board.update_board_state(move, self.colour)
                 return move
 
@@ -404,7 +411,7 @@ class MCTSCnnAgent(AgentBase):
             if move:
                 return move
 
-        elif turn >= 30:
+        if turn >= 30:
             move = self.fast_win_in_two(board, self.colour)
             if move:
                 return move
@@ -436,5 +443,6 @@ class MCTSCnnAgent(AgentBase):
             rollouts += 1
 
         # Pick most visited child
-        best_child = max(root.children, key=lambda c: c.visits)
-        return best_child.move
+        return self.select_root_child(root).move
+        # best_child = max(root.children, key=lambda c: c.visits)
+        # return best_child.move
