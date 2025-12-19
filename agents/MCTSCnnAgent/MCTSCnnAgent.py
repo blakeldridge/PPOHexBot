@@ -9,6 +9,20 @@ from src.Board import Board
 from src.Move import Move
 from src.Colour import Colour
 
+from src.opening.opening_a2_d8_b8_h4_j4 import OpeningA2D8B8H4J4
+from src.opening.opening_a2_d8_h7_h4 import OpeningA2D8H7H4
+from src.opening.opening_a2_f6_h7_h5_b5_d7_b8 import OpeningA2F6H7H5B5D7B8
+from src.opening.opening_a2_g8_d8_d5 import OpeningA2G8D8D5
+from src.opening.opening_b2_d8_b8_h4_j4 import OpeningB2D8B8H4J4
+from src.opening.opening_b2_d8_h7_h4 import OpeningB2D8H7H4
+from src.opening.opening_b2_f6_h7_h5_b5_d7_b8 import OpeningB2F6H7H5B5D7B8
+from src.opening.opening_b2_g8_d8_d5 import OpeningB2G8D8D5
+from src.opening.opening_c2_d8_b8_h4_j4 import OpeningC2D8B8H4J4
+from src.opening.opening_c2_d8_h7_h4 import OpeningC2D8H7H4
+from src.opening.opening_c2_f6_h7_h5_b5_d7_b8 import OpeningC2F6H7H5B5D7B8
+from src.opening.opening_c2_g8_d8_d5 import OpeningC2G8D8D5
+from src.opening.opening_d2 import OpeningD2
+
 from tensordict import TensorDict
 import torch
 
@@ -233,6 +247,58 @@ class MCTSCnnAgent(AgentBase):
         self.exploration = exploration
         self.bot_brain = CNNBot(16, "agents/MCTSCnnAgent/checkpoint.pth")
 
+        self.normal_board = NormalisedBoard(colour)
+
+        # Swap move
+        # From the perspective of a normalised board
+        self.swap_move_probabilities = torch.tensor([
+            [0.3065, 0.3145, 0.2845, 0.279, 0.2925, 0.28,
+                0.3015, 0.286, 0.307, 0.3265, 0.59],
+            [0.44, 0.4545, 0.4525, 0.428, 0.4095, 0.4035,
+                0.4065, 0.4255, 0.4575, 0.7045, 0.603],
+            [0.4385, 0.6455, 0.643, 0.598, 0.609, 0.58,
+                0.567, 0.619, 0.734, 0.568, 0.4275],
+            [0.565, 0.512, 0.7325, 0.6795, 0.659, 0.6995,
+                0.6325, 0.7415, 0.6495, 0.705, 0.61],
+            [0.5955, 0.687, 0.6225, 0.728, 0.6915, 0.687,
+                0.762, 0.6025, 0.739, 0.69, 0.576],
+            [0.569, 0.711, 0.7065, 0.6975, 0.7275, 0.709,
+                0.7275, 0.6975, 0.7065, 0.711, 0.569],
+            [0.576, 0.69, 0.739, 0.6025, 0.762, 0.687,
+                0.6915, 0.728, 0.6225, 0.687, 0.5955],
+            [0.61, 0.705, 0.6495, 0.7415, 0.6325, 0.6995,
+                0.659, 0.6795, 0.7325, 0.512, 0.565],
+            [0.4275, 0.568, 0.734, 0.619, 0.567, 0.58,
+                0.609, 0.598, 0.643, 0.6455, 0.4385],
+            [0.603, 0.7045, 0.4575, 0.4255, 0.4065, 0.4035,
+                0.4095, 0.428, 0.4525, 0.4545, 0.44],
+            [0.59, 0.3265, 0.307, 0.286, 0.3015, 0.28,
+                0.2925, 0.279, 0.2845, 0.3145, 0.3065]
+        ], dtype=torch.float)
+
+        # Opening move
+        # NOTE: C2 >= B2 >= A2 -> need to put C2 opening first
+        self.opening_move_databases = [
+            # C2
+            OpeningC2D8B8H4J4(),
+            OpeningC2D8H7H4(),
+            OpeningC2F6H7H5B5D7B8(),
+            OpeningC2G8D8D5(),
+            # B2
+            OpeningB2D8B8H4J4(),
+            OpeningB2D8H7H4(),
+            OpeningB2F6H7H5B5D7B8(),
+            OpeningB2G8D8D5(),
+            # A2
+            OpeningA2D8B8H4J4(),
+            OpeningA2D8H7H4(),
+            OpeningA2F6H7H5B5D7B8(),
+            OpeningA2G8D8D5(),
+            # D2
+            OpeningD2()
+        ]
+
+
     def candidate_moves(self, board: Board) -> list[Move]:
         size = board.size
         candidates = set()
@@ -307,16 +373,40 @@ class MCTSCnnAgent(AgentBase):
         return None
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
+        if opp_move:
+            self.normal_board.update_board_state(
+                opp_move,
+                Colour.RED if self.colour == Colour.BLUE else Colour.BLUE
+            )
+
+            if turn == 2:
+                p = self.swap_move_probabilities[opp_move.y][opp_move.x].item()
+                if random.random() <= p:
+                    return Move(-1, -1)
+
+        for opening in self.opening_move_databases:
+            opp_coords = None if opp_move is None else (opp_move.x, opp_move.y)
+
+            best = opening.best_move(
+                turn=turn,
+                opponent_move=opp_coords
+            )
+            
+            if best is not None:
+                move = Move(best[0], best[1])
+                board.set_tile_colour(move.x, move.y, self.colour)
+                self.normal_board.update_board_state(move, self.colour)
+                return move
+
+
         if turn >= 18:
             move = self.immediate_tactics(board, self.colour)
             if move:
-                print("immediate action in play")
                 return move
 
         elif turn >= 30:
             move = self.fast_win_in_two(board, self.colour)
             if move:
-                print("Forced win in play")
                 return move
 
         start = perf_counter_ns()
