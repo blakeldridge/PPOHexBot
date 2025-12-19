@@ -6,11 +6,36 @@
 # VENDOR_DIR = os.path.join(os.path.dirname(__file__), "vendor")
 # sys.path.insert(0, VENDOR_DIR)
 # =============================
-import subprocess
+# import subprocess
 
-# Run the pip install command
-subprocess.run("pip install pytest tensordict torch torchrl tqdm", shell=True, check=True)
+# # Run the pip install command
+# subprocess.run("pip install pytest tensordict torch torchrl tqdm", shell=True, check=True)
+# =============================
+# import zipfile
+# import os
+# import sys
 
+# # Path to the directory where the .whl files are stored
+# wheel_dir = os.path.join(os.path.dirname(__file__), "vendor")
+
+# # Scan for all .whl files in the directory
+# wheel_files = [f for f in os.listdir(wheel_dir) if f.endswith(".whl")]
+
+# # Extract each wheel file and add its path to sys.path
+# for wheel in wheel_files:
+#     wheel_path = os.path.join(wheel_dir, wheel)
+#     extract_dir = os.path.join(wheel_dir, wheel.replace(".whl", ""))
+
+#     # Extract the .whl file
+#     with zipfile.ZipFile(wheel_path, "r") as zip_ref:
+#         zip_ref.extractall(extract_dir)
+
+#     # Add the extracted directory to sys.path so that Python can find the modules
+#     sys.path.append(extract_dir)
+# =============================
+import sys
+sys.path.append("/home/hex/agents/CNNAgent-4")
+# =============================
 # CNNAgent
 from src.AgentBase import AgentBase
 from src.Colour import Colour
@@ -20,14 +45,14 @@ import torch
 import torch.nn as nn
 from tensordict import TensorDict
 import random
-
+# =============================
 # NormalisedBoard
 import copy
-
+# =============================
 # CNNBot
 from tensordict.nn import TensorDictModule, InteractionType
 from torchrl.modules import ActorValueOperator, ValueOperator, ProbabilisticActor, MaskedCategorical
-
+# =============================
 """
 Classes needed: 
 - OpeningMoveDatabase
