@@ -1,56 +1,104 @@
-# COMP34120 AI and Games Coursework
+# Hex Bot – AI and Games Coursework
 
-We will be running each within this specific Dockerfile image and with this specific Docker environment. So make sure
-your agent will work within this container environment and under the constrain.
+This repository contains our AI and Games coursework project, where we were given an implementation of the Hex board game and tasked with designing and training our own competitive Hex-playing AI agent.
 
-Inside the Dockerfile, two versions of PyTorch and Tensorflow are available. Select the one you need based on the availability and use of the GPU.
+Our approach combines deep reinforcement learning, search-based opponents, and domain-specific heuristics to produce a strong and efficient Hex bot.
 
-To build Dockerfile.
+---
 
+### 🧠 Project Overview
+
+Our Hex bot is based on a Convolutional Neural Network (CNN) with residual blocks, inspired by modern game-playing agents (e.g. AlphaZero-style architectures).
+
+The network has two output heads:
+
+- Policy Head
+    Outputs a probability distribution over all legal moves.
+
+- Value Head
+    Predicts the expected outcome of the current board state.
+
+To train the model, we use Proximal Policy Optimization (PPO) and train via self-play as well as against a variety of baseline opponents.
+
+---
+
+### 🎯 Training Setup
+
+The bot is trained against a mixture of opponents to improve robustness:
+- Self-play
+- Random agent
+- Minimax agent
+- Monte Carlo Tree Search (MCTS) agent
+
+**Training Command**
 ```bash
-docker build --build-arg UID=$UID -t hex .
+python -m src.BotTrainer.py --modelPath <optional_checkpoint_path>
+```
+- `--modelPath` (optional) 
+    Path to the most recent checkpoint to resume training.
+    Checkpoints are saved as:
+```bash
+checkpoint_<iteration_number>.pth
 ```
 
-The building process will take a while.
+---
 
-To run the container use:
+### ♟️ Game Enhancements & Heuristics
+To improve performance and reduce unnecessary training complexity, we integrated several handcrafted strategies alongside learning:
 
+- Opening move database
+- Swap move probability board
+    Determines whether the bot should perform a swap move.
+
+- Tactical heuristics
+    - Detecting wins in 1 or 2 moves
+    - Blocking opponent wins in 1 move
+    - Handling multi-threat scenarios
+
+These heuristics allow the bot to handle obvious tactical situations without having to learn them purely through reinforcement learning.
+
+---
+
+### ▶️ Playing a Game
+
+You can run a game of Hex between two agents using:
 ```bash
-docker run --cpus=8 --memory=8G -v "$(pwd)":/home/hex --name hex --rm -it hex /bin/bash
+python Hex.py \
+  -p1 "agents.Group022.CNNAgent CNNAgent" \
+  -p2 "agents.MCTSAgentv2.MCTSAgentv2 MCTSAgent"
 ```
 
-If you need GPU access, pass `--runtime=nvidia` to the docker run command.
-
-The current repo will be mapped to `/home/hex` within the container.
-If you `cd hex` you should be able to see all your
-local file. Any changes made to that directory will reflect to your system directory. This will be the command we use
-to create the running environment for playing each game, so your agent can at most you 8 CPUs and uses 8 GB of memory.
-
-To run a game of Hex, you can use:
-
+**Agent Format**
+Each player argument follows the format:
 ```bash
-python3 Hex.py
+"<python.module.path ClassName>"
+```
+- The module path uses dot notation (Python import style)
+- The class name is the agent class to instantiate
+
+--- 
+
+### 📦 Requirements
+All required dependencies are listed in:
+```bash
+requirements.txt
 ```
 
-By default, two `agents/DefaultAgents/NaiveAgent.py` agent will play against each. To see all the available options and
-help message use `python3 Hex.py --help`.
-
-To exit the docker container you can simply do `exit`. This will stop the container.
-
-To enter the container again you can simply use:
-
+Install using:
 ```bash
-docker start -i hex
+pip install -r requirements.txt
 ```
 
-To run the test suite, you can use:
+---
 
-```bash
-python3 -m unittest discover
-```
+### 👥 Contributors
 
-To use a GPU, use **CUDA 12.3.0** with the preinstalled **TensorFlow 2.19.0** and **PyTorch 2.5.1+cu121**, or ensure any other versions you install are compatible with them.
+The victims of torchrl:
 
-## Misc
+<p align="center">
+    <a href="https://github.com/OWNER/REPO/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=blakeldridge/PPOHexBot" />
+    </a>
+</p>
 
-PDF doc link: [typst](https://typst.app/project/wimHW-RlEYIYkqEVJWgrXC)
+---
